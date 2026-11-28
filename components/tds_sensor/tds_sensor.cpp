@@ -152,7 +152,7 @@ void TDSSensor::update() {
     // Clamp to valid range (0-5000 uS/cm)
     ec = std::max(0.0f, std::min(ec, 5000.0f));
 
-    ESP_LOGI(TAG, "EC: %.1f uS/cm (TDS: %.0f ppm) | median_v=%.3fV, comp_v=%.3fV, temp=%.1f°C, samples=%zu, calib=%.4f",
+    ESP_LOGD(TAG, "EC: %.1f uS/cm (TDS: %.0f ppm) | median_v=%.3fV, comp_v=%.3fV, temp=%.1f°C, samples=%zu, calib=%.4f",
              ec, ec * 0.5f, median_v, compensated_v, temperature, voltage_buffer_.size(), calibration_factor_);
 
     // Publish and clear buffer

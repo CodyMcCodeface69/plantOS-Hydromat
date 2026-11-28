@@ -34,7 +34,7 @@ Every rejection is logged with clear messages indicating the reason:
 
 ```
 [W][actuator.safety:XXX]: REJECTED: AcidPump - Max duration violation - requested 60s exceeds limit 30s
-[W][actuator.safety:XXX]: REJECTED: WaterValve - Debouncing - state already requested
+[D][actuator.safety:XXX]: REJECTED: WaterValve - Debouncing - state already requested
 ```
 
 ### 4. **Runtime Tracking**
@@ -266,7 +266,7 @@ All safety gate operations are logged under the tag `actuator.safety`:
 [I][actuator.safety:XXX]: ActuatorSafetyGate initialized
 [I][actuator.safety:XXX]: Max duration set: AcidPump = 30 seconds
 [I][actuator.safety:XXX]: APPROVED: AcidPump ON (max duration: 10 seconds)
-[W][actuator.safety:XXX]: REJECTED: AcidPump - Debouncing - state already requested
+[D][actuator.safety:XXX]: REJECTED: AcidPump - Debouncing - state already requested
 [W][actuator.safety:XXX]: REJECTED: AcidPump - Max duration violation - requested 60s exceeds limit 30s
 [W][actuator.safety:XXX]: DURATION VIOLATION: AcidPump has been ON for 35 seconds (limit: 30 seconds)
 [I][actuator.safety:XXX]: APPROVED: AcidPump OFF (ran for 12 seconds)

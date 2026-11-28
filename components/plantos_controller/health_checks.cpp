@@ -198,9 +198,13 @@ void PlantOSController::checkCalibrationReminders() {
             char msg[80];
             snprintf(msg, sizeof(msg), "pH calibration overdue: %lld days since last calibration", (long long)days);
             status_logger_.updateAlertStatus("PH_CALIBRATION_DUE", msg);
-            ESP_LOGW(TAG, "[CALIB_REMINDER] %s", msg);
+            if (days != ph_calib_reminder_logged_day_) {  // once per overdue day, not every check
+                ph_calib_reminder_logged_day_ = days;
+                ESP_LOGW(TAG, "[CALIB_REMINDER] %s", msg);
+            }
         } else {
             status_logger_.clearAlert("PH_CALIBRATION_DUE");
+            ph_calib_reminder_logged_day_ = -1;
         }
     }
 
@@ -212,9 +216,13 @@ void PlantOSController::checkCalibrationReminders() {
             char msg[80];
             snprintf(msg, sizeof(msg), "EC calibration overdue: %lld days since last calibration", (long long)days);
             status_logger_.updateAlertStatus("EC_CALIBRATION_DUE", msg);
-            ESP_LOGW(TAG, "[CALIB_REMINDER] %s", msg);
+            if (days != ec_calib_reminder_logged_day_) {  // once per overdue day, not every check
+                ec_calib_reminder_logged_day_ = days;
+                ESP_LOGW(TAG, "[CALIB_REMINDER] %s", msg);
+            }
         } else {
             status_logger_.clearAlert("EC_CALIBRATION_DUE");
+            ec_calib_reminder_logged_day_ = -1;
         }
     }
 }

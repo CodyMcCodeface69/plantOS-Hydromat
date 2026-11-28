@@ -72,7 +72,8 @@ bool ActuatorSafetyGate::executeCommand(const char* actuatorID,
     // This prevents unnecessary pin toggles and redundant operations
     // NOTE: Debouncing is bypassed when safety gate is disabled OR when forceExecute=true
     if (enabled_ && !forceExecute && state.lastRequestedState == targetState) {
-        logRejection(actuatorID, "Debouncing - state already requested");
+        // Routine (e.g. the controller's all-OFF before every measurement): DEBUG, not WARN
+        ESP_LOGD(TAG, "REJECTED: %s - Debouncing - state already requested", actuatorID);
         return false;
     }
 

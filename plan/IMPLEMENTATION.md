@@ -163,11 +163,11 @@ Runs in parallel as filler while builds run; finish after 3.5 so presets are in 
 
 ## Wrap-up (last hours of 2026-11-16)
 
-- [ ] Final clean build, production and debug package. Flash/RAM before → after in `LOG.md`.
-- [ ] `TEST_ON_DEVICE.md` ordered as a checklist for the first flash: what to watch in the first 10 minutes, then per feature.
+- [x] Final clean build, production and debug package. Flash/RAM before → after in `LOG.md`.
+- [x] `TEST_ON_DEVICE.md` ordered as a checklist for the first flash: what to watch in the first 10 minutes, then per feature.
       Include the rollback: the commit of today's production firmware (`99a181e`) and how to flash it.
-- [ ] `TO_MEASURE.md`, `QUESTIONS.md`, `AGENTS.md`, `MAP.md`, `FSMINFO.md` consistent with the code.
-- [ ] `git branch -a` shows only `main`. Workstream status table in `README.md` updated.
+- [x] `TO_MEASURE.md`, `QUESTIONS.md`, `AGENTS.md`, `MAP.md`, `FSMINFO.md` consistent with the code.
+- [x] `git branch -a` shows only `main`. Workstream status table in `README.md` updated.
 
 ## If time runs short
 

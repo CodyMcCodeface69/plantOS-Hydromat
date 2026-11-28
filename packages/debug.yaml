@@ -3,7 +3,7 @@
 #
 # Included from plantOS.yaml (packages: debug). Lists are appended to the
 # matching sections of the main config. Keep production-relevant entities and
-# anything referenced by core lambdas (e.g. on_boot) out of this file.
+# anything referenced by id() from plantOS.yaml out of this file.
 ################################################################################
 
 # Debug builds compile at DEBUG (production: INFO, see the `packages:` block in

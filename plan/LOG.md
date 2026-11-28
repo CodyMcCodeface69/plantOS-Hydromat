@@ -185,3 +185,31 @@ Work is split across subagents with path ownership; only one agent builds at a t
 - EC dosing fixed on owner request: dose = ΔEC × K, K in mL/L per µS/cm (default 0.0025, clamp 0.0005-0.01, NVS
   `EcKv3`), double accumulation of the cycle dose removed. Tests 315 / 2290 green. Flash 1,400,288 B (76.3 %), RAM 37,356 B.
 - Security stays unchanged (owner decision). Wrap-up items from `RESUME.md` still open.
+
+## 2026-11-28: wrap-up (Opus)
+- **Debug build** (debug package enabled, then restored): green, flash 1,456,178 B (79.4 %), RAM 38,252 B. Built from a
+  tree that also held someone else's uncommitted log-level edits (ASG debounce, TDS line, calibration reminder), so
+  the numbers are approximate. Production after the EC fix: 1,400,288 B (76.3 %), RAM 37,356 B.
+- **Reviewed `4caad97` + `75fafd5`** (`ezo_ph_uart` periodic read): `poll_line_()` keeps the rules of
+  `read_response_()` (skip CR/LF, 31 chars, 1 s timeout, trailing blanks, one echo re-read); the state machine,
+  commands, 300 ms wait and error counting are unchanged. `75fafd5` makes a blocking operator command drop a pending
+  periodic read, so the two can no longer split a line or take each other's answer. No hardware test exists; the four
+  `pH probe` rows in `TEST_ON_DEVICE.md` cover it.
+- **Summaries of the three commits whose report was lost:**
+  - `652266c` PSM recovery: event names are shared constants (`psm_events.h`). Before, fill/drain logged
+    `WATER_FILL`/`WATER_EMPTY` but recovery compared `WATER_FILLING`/`WATER_EMPTYING`, so it never ran. Recovery now
+    runs once at the end of INIT (was only within 100 ms of boot), sends forced OFF commands and repeats the Shelly
+    drain OFF when the Shelly answers. Host tests: start → reboot → recovery.
+  - `155af76` status report: printed by `status_report.cpp`, one line per topic, values read at print time, with air
+    (new optional HAL `readAir()`), actuator states, K-factors, last refusal, heap. `CentralStatusLogger` keeps only the
+    alert book and the I2C scan. YAML keys `enable_status_reports`, `status_report_interval`, `verbose_mode`,
+    `enable_420_mode` removed. Flash −10 KB.
+  - `4caad97` + `75fafd5`: see above.
+- **Docs:** `TEST_ON_DEVICE.md` reordered into a first-flash checklist (before, first 10 minutes, first day, active
+  checks by feature, stop-and-roll-back; all 36 rows kept); `AGENTS.md` true for HEAD; `MAP.md` rewritten;
+  `FSMINFO.md` gained the EC_* rows in the actuator and timeout tables and current code locations; `QUESTIONS.md`
+  ordered by importance (security answered: postponed); `TO_MEASURE.md` EC K row; `WEAKNESSES.md` status table;
+  `README.md` result section; `TODO.md` section "From the Nov 2026 overhaul"; wrap-up boxes ticked; `RESUME.md` deleted.
+- Leftover grep (`schedule_json`, `grow_start_date`, `enhanced_error_handling`, `on_boot`, `/home/cody`,
+  `http_request`): only history, tests' migration aids and comments that explain the change remain.
+- **Overhaul finished.** Next: the first flash per `TEST_ON_DEVICE.md`.

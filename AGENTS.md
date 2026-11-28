@@ -2,11 +2,11 @@
 
 This file gives coding agents guidance for working in this repository.
 `CLAUDE.md` is a symlink to `AGENTS.md`.
-It was rewritten on 2026-10-04 against commit `8830ccf`. When this file disagrees with the
-code, **the code wins**. Fix this file when you notice drift.
+It was rewritten on 2026-10-04 and brought up to date after the Nov 2026 overhaul on 2026-11-28.
+When this file disagrees with the code, **the code wins**. Fix this file when you notice drift.
 
-> **Overhaul sprint until 2026-11-16 23:59:** start with `plan/README.md`, then `plan/LOG.md`.
-> Build only, no flashing (the device is out of reach).
+> **Nov 2026 overhaul:** finished (`plan/README.md` has the result, `plan/LOG.md` the history). Its firmware is
+> **not flashed yet**; the first flash follows `plan/TEST_ON_DEVICE.md` (checklist + rollback to `99a181e`).
 
 ## Project Overview
 
@@ -15,9 +15,9 @@ tank. It covers pH correction, EC-based nutrient feeding, water fill and empty, 
 change, night mode and grow-light scheduling over a 120-day grow calendar. The system is
 **deployed and running in production**: on 2026-10-04 it had 168 h uptime, grow day 69/120.
 
-- **Toolchain**: ESPHome **2025.4.2** (from the Nix flake), framework ESP-IDF, single-core RISC-V
+- **Toolchain**: ESPHome **2025.4.2** (Nix flake or venv; do not upgrade: the frontend and disk space depend on it), framework ESP-IDF, single-core RISC-V
 - **Board**: Waveshare ESP32-C6-DEV-KIT-N8. The YAML uses `esp32-c6-devkitc-1`.
-- **Size**: `plantOS.yaml` has ~2100 lines (+ `packages/debug.yaml`); custom C++ is in `components/`
+- **Size**: `plantOS.yaml` has ~2350 lines (+ `packages/debug.yaml`, ~720); custom C++ is in `components/`
 - **Branch**: `main`
 - **Device**: `plantos` at http://192.168.0.201 (web_server v3, port 80)
 
@@ -51,14 +51,14 @@ task reboot | clean
 ```
 
 Enter the environment with `direnv allow` or `nix develop`. Without Nix, use a venv with
-`esphome==2025.4.2` (on the owner's Ubuntu laptop: `source .venv/bin/activate`; `task` is in
-`~/.local/bin`). Host-side unit tests for the pure logic live in `tests/` (`task test`).
+`esphome==2025.4.2` (not in git): `source .venv/bin/activate`. On the owner's Ubuntu laptop `task` is in
+`~/.local/bin`; on the MacBook the venv (Python 3.12 via uv) also holds `task` (`go-task-bin`) and `esp-idf-monitor`. Host-side unit tests for the pure logic live in `tests/` (`task test`).
 Verify everything else on hardware through the logs, the web UI and the LED.
 
 ## Architecture: 3-layer HAL (mandatory)
 
 ```
-Layer 1  plantos_controller   FSM, all business logic, LED behaviors, CentralStatusLogger
+Layer 1  plantos_controller   FSM, all business logic, LED behaviors, status report + alert book
            │  actuator commands
 Layer 2  actuator_safety_gate debounce, max durations, soft-start/stop (PWM ramp), cycling, runtime tracking
            │
@@ -110,12 +110,12 @@ pH path: `ezo_ph_uart` → `sensor_filter` (outlier rejection) → HAL `readPH()
 Consult it before you touch states, transitions, triggers, actuator actions, timeouts or
 PSM recovery. **Update it** in the same change whenever you modify any of those things.
 
-- 22 states: `components/plantos_controller/controller.h:47-70`.
+- 22 states: `enum class ControllerState` in `components/plantos_controller/controller.h` (~line 54).
   The groups are INIT/IDLE/NIGHT/SHUTDOWN/PAUSE/ERROR, PH_*, EC_*, FEEDING, WATER_FILLING/EMPTYING
   and FEED_FILLING.
 - Dispatch switch in `controller.cpp` `loop()`; the `handleXxx()` handlers live in the role files (grep for them).
-- Public API (start*/set*/is*, auto toggles, setToShutdown/Pause/Idle, emergencyStop):
-  `controller.h:200-440`.
+- Public API (start*/set*/is*, auto toggles, setToShutdown/Pause/Idle, emergencyStop): the `public:` section of
+  `controller.h` (~lines 91-497); operator actions for the web UI are in `operator_api.cpp`.
 - pH dosing uses a K-factor (EMA-updated, exposed as the `ph_k_factor_slider` number).
   EC feeding uses `ec_K_feed_` (mL/L per µS/cm, dose = ΔEC × K, capped at the calendar dose).
 
@@ -138,23 +138,24 @@ Components used in `plantOS.yaml`:
 
 | Component | Notes |
 |---|---|
-| `plantos_controller` (~8.3k lines) | Split by role: `controller.cpp` (setup/loop/dispatch/API), `ph_control.cpp`, `ec_control.cpp`, `water_ops.cpp`, `scheduling.cpp`, `health_checks.cpp`; pure math in `dosing_math.*` and `schedule_math.*` (no ESPHome includes, host-tested). LED behaviors are in flat `*.cpp` files (`breathing_green.cpp` etc.). `CentralStatusLogger.*` builds the on-demand status report (`i2c_scanner` reports hardware status into it). |
-| `plantos_hal` (~2.5k) | Shelly HTTP runs in a FreeRTOS worker task (`shellyTaskLoop`, `esp_http_client`, 2 s timeout, poll every 30 s). Main thread ↔ task only via two queues; results are applied in `ESPHomeHAL::loop()`. The runtime switch "Shelly Integration" (`setShellyEnabled`) turns it off. |
-| `actuator_safety_gate` (~1.5k) | |
-| `ezo_ph_uart`, `sensor_filter`, `tds_sensor` | sensors |
+| `plantos_controller` (~7.3k lines) | Split by role: `controller.cpp` (setup/loop/dispatch/API), `ph_control.cpp`, `ec_control.cpp`, `water_ops.cpp`, `scheduling.cpp`, `health_checks.cpp`, `presets.cpp` + `grow_profile.*` + `preset_model.h`, `operator_api.cpp` (web UI actions and text getters), `status_report.cpp` (the "Print Status Report" text, values read at print time); pure math in `dosing_math.*` and `schedule_math.*` (no ESPHome includes, host-tested). LED behaviors are in flat `*.cpp` files (`breathing_green.cpp` etc.). `CentralStatusLogger.*` is only the alert book (raise/resolve, "Alert State" text) plus the I2C scan result from `i2c_scanner`. |
+| `plantos_hal` (~2.0k) | Shelly HTTP runs in a FreeRTOS worker task (`shellyTaskLoop`, `esp_http_client`, 2 s timeout, poll every 30 s). Main thread ↔ task only via two queues; results are applied in `ESPHomeHAL::loop()`. The runtime switch "Shelly Integration" (`setShellyEnabled`) turns it off. |
+| `actuator_safety_gate` (~1.6k) | Max durations, air pump cycling, per-preset actuator block. |
+| `ezo_ph_uart`, `sensor_filter`, `tds_sensor` | sensors. `ezo_ph_uart`: the periodic read (T, then R every 5 s) is non-blocking (`poll_line_()`); operator commands (calibration, status query) still block, see the map at the top of `ezo_ph_uart.cpp`. |
 | `calendar_manager` | Phase tables per preset (`calendars: anzucht / mutter / haupt`, each a list of phases from `from_day`; the last phase holds forever). Validated and turned into `const` tables at build time by `phase_tables.py`. Day and sync date are kept per calendar in NVS (`calendar_slot_0..2`). Doses in mL/L, EC in mS/cm in YAML and µS/cm in C++. |
 | `persistent_state_manager`, `wdt_manager`, `i2c_scanner`, `alert_service` | support services |
 
-`includes/wifi_scan.h` is pulled in through `esphome: includes:` for the "WiFi Scan" button lambda.
+`includes/wifi_scan.h` is pulled in only by `packages/debug.yaml` (`esphome: includes:`) for its "WiFi Scan" button, which blocks the loop.
 
 ## plantOS.yaml layout (approximate line numbers, grep before trusting them)
 
 ```
-22 packages · 26 esphome (no on_boot lambda) · 107 logger · 127 wifi · 183 web_server (11 sorting_groups)
-233 api · 249 mqtt (TLS, Hetzner; publishes plantos/vitals every 30 s) · 280 external_components · 306 uart
-334 light (internal) · 369 output · 419 sensor · 582 binary_sensor · 648 text_sensor · 730 button
-1047 plantos_hal · 1133 plantos_controller · 1167 ASG · 1213 ezo_ph_uart · 1312 calendar_manager (phase tables)
-then switch · number · interval (no script section)
+22 packages · 26 esphome (no on_boot lambda) · 107 logger · 127 wifi · 178 ota · 183 web_server (11 sorting_groups)
+236 api · 252 mqtt (TLS, Hetzner; publishes plantos/vitals every 30 s) · 268 time · 283 external_components · 309 uart
+337 light (internal) · 372 output · 416 one_wire · 422 sensor · 585 binary_sensor · 651 text_sensor · 755 button
+1086 plantos_hal · 1165 alert_service · 1168 plantos_controller (presets) · 1226 ASG · 1272 ezo_ph_uart · 1327 PSM
+1358 wdt_manager · 1371 calendar_manager (phase tables) · 1650 switch · 2022 number · 2301 select · 2321 script
+(refresh_preset_ui) · 2337 interval
 ```
 
 YAML lambdas are one call each into `components/plantos_controller/operator_api.cpp` (manual actuator switches, pump and
@@ -164,10 +165,10 @@ valve tests, day change, text getters). Put new UI logic there, not into a lambd
 
 **Debug package:** `packages/debug.yaml` holds the debug-only entities (verbose log switches,
 direct GPIO switches, HAL mirror text sensors, Shelly and GPIO test buttons). Production builds
-leave it out; uncomment the two `packages:` lines in `plantOS.yaml` for a debug build. Never put
+leave it out; uncomment the `debug:` line in the `packages:` block of `plantOS.yaml` for a debug build (never commit it enabled). Never put
 anything that core lambdas reference by `id()` into it.
 
-There are about 82 web UI entities in the production build (~112 with the debug package). Each one carries `web_server: sorting_group_id`
+There are about 96 web UI entities in the production build (~125 with the debug package). Each one carries `web_server: sorting_group_id`
 (`sg_status`, `sg_preset`, `sg_sensors`, `sg_controller_actions`, `sg_controller_settings`, `sg_calendar`,
 `sg_actuators`, `sg_system`, `sg_debug_logging`, `sg_debug_gpio`, `sg_debug_hal`).
 Give every new entity a group.
@@ -191,8 +192,9 @@ Give every new entity a group.
 
 ## Coding rules
 
-- **Non-blocking only**: no `delay()` in `loop()` paths. Use `millis()` deltas. The existing
-  `delay()` calls in `ezo_ph_uart.cpp` command paths are tech debt; don't add more.
+- **Non-blocking only**: no `delay()` in `loop()` paths. Use `millis()` deltas. The remaining
+  `delay()` calls in `ezo_ph_uart.cpp` are in operator-triggered command paths only (calibration, status
+  query); they are tech debt, don't add more.
   Network I/O goes into the HAL's Shelly worker pattern, never into `loop()`.
 - No `ESP_LOG*` from ISR, callback or worker-task context. Set a flag and log in `loop()`
   (RISC-V alignment crashes).

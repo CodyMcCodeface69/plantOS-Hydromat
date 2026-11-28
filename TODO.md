@@ -193,8 +193,8 @@ self-adjusting K-factor.
 - [ ] Validate accuracy (within ±0.1 pH of target)
 
 **From MVP-4 (Error Handling Enhancement)**. Retry logic, sensor failure handling and the emergency
-stop are in the code (`enhanced_error_handling: true`).
-- [ ] Error counters in CentralStatusLogger
+stop are in the code (always compiled in since Nov 2026).
+- [ ] Error counters in the status report
 - [ ] More informative error logging (e.g. currently only PH_CORRECTION is logged, without outcome (e.g. Error - pH too low, needs manual intervention))
 - [ ] Better clearing of PSM Alerts, once action (e.g. pH correction) is completed
 
@@ -250,3 +250,14 @@ stop are in the code (`enhanced_error_handling: true`).
 
 ## From the Nov 2026 overhaul
 
+Left over from the overhaul (details in `plan/`). Not urgent; in rough order of value.
+
+- [ ] **First flash** of the overhaul firmware with `plan/TEST_ON_DEVICE.md` (checklist + rollback to `99a181e`)
+- [ ] Watch the new EC dosing over the first feedings (`EC K update` lines); K should settle inside 0.0005-0.01
+- [ ] Measure the preset placeholders in `plan/TO_MEASURE.md` (Mutter/Anzucht volumes, function sets, calendars)
+- [ ] Answer `plan/QUESTIONS.md` (Anzucht hardware, per-preset K-factors and auto switches, alerts that never come back)
+- [ ] Security: OTA password, API encryption, web auth (postponed on 2026-11-28)
+- [ ] Custom web UI: decide on the prototype in `plan/ui-eval/` (serve at `/app` or not)
+- [ ] 8 MB partition table (`partitions_8mb.csv`, needs one USB flash) only when the 4 MB app slot gets tight (76 % now)
+- [ ] Remaining blocking `delay()` in the EZO operator command paths (calibration, status query)
+- [ ] Soft-start ramp in the safety gate (configured nowhere today)

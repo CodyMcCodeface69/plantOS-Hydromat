@@ -51,25 +51,38 @@ Verify before acting; some may be harmless.
 - `www/webserver-v2.*` is probably unused with `version: 3`.
 - `.gitignore` is missing `.venv/` (only excluded locally through `.git/info/exclude`).
 
-## Resolved or added during the sprint
-- Resolved 2026-11-14: repo hygiene items above, docs sprawl, the duplicate `CentralStatusLogger`, Taskfile paths,
-  `secrets.example.yaml`, stale pin labels.
-- **New: EC dose formula is inverted** (`delta_ec / K` with K in mL/L per µS/cm), so EC steps always dose the capped
-  calendar amount. See `QUESTIONS.md`.
-- **New:** ASG soft-start ramp is never configured. `FSMINFO.md` says PH_MIXING is 120 s, the code scales 30-600 s with
-  volume (~244 s at 27.4 L). pH dosing uses the 27.4 L delta volume, not the total.
-- **New:** generated `main.cpp.o` is 109 KB (`setup()` 48 KB), larger than the controller.
-- **New, from the host tests (each pinned by a `// SUSPECT:` test in `tests/`):**
-  - The EC dose is accumulated twice for K learning in the automatic path (`controller.cpp:2336` and `:2370`).
-  - The auto-feed "already fed today" marker does not survive a reboot: `AUTOFEED_<date>` is written to the single PSM
-    slot and `startFeed()` overwrites it with `FEED_OPERATION`. After a reboot the same day the trigger fires again.
-    `AUTORES_<week>` follows the same pattern (by reading, not tested).
-  - Reservoir-change weekday and week number are UTC-based; night mode and the feed date are local.
-  - `getCurrentGrowDay` flips at 00:00 UTC and has no caller; `__init__.py:110` builds the start timestamp in the build
-    machine's timezone.
-  - Calendar day numbers above 255 wrap (`"day": 300` → 44). Fallback `ec_tolerance` 0.20 sits in a µS/cm field.
-  - `enableCycling("AirPump", false)` leaves the tracked ASG state stale until the next Shelly poll.
-  - Not bugs, but easy to break: with the production calendar "night" means **light off** (08:00-16:00, 04:00-16:00 from
-    day 22), the 22-9 hour window is only a fallback; `PH_PROCESSING` uses the HAL range 5.5-6.2 while `PH_CALCULATING`
-    uses the calendar range; any pH above 5.85 doses at least 0.5 mL; `ph_K_` defaults to 0.25 as a member but 0.07 from
-    NVS; the EC guard is 12 h (comments say 4 h).
+## Status at the end of the overhaul (2026-11-28)
+
+The sections above are the survey of 2026-11-14 and stay as written. What became of each point:
+
+| Point | Status |
+|---|---|
+| `controller.cpp` 4854 lines | Split by role (`f6039f4`), simplified (`95471da`): 1210 lines + role files, see `MAP.md` |
+| 110 YAML lambdas, `on_boot` logic | Each lambda is one controller call (`ccaa4e2`); `on_boot` replaced by config keys (`e405ad6`) |
+| Two `CentralStatusLogger` copies | One left, cut to alert book + I2C scan (`155af76`) |
+| Docs sprawl, repo hygiene, Taskfile paths, `secrets.example.yaml`, stale pin labels | Resolved 2026-11-14 (phase 1) |
+| Flash 86 %, log level DEBUG, TLS cost | Flash 76.3 %, production log level INFO, mbedTLS / WiFi / MQTT trimmed (see `LOG.md`) |
+| Compile-time tank volumes, schedule JSON, no function sets | Runtime presets with phase-table calendars (`8521ee2`, `bf6659b`) |
+| `delay()` in `ezo_ph_uart` | Periodic read non-blocking (`4caad97`, `75fafd5`); operator command paths still block (documented) |
+| No automated tests | ~315 host tests (`tests/`, `task test`) |
+| EC dose formula inverted, dose counted twice for K learning | **Fixed 2026-11-28** (`86fc5f0`): dose = ΔEC × K, counted once |
+| Auto-feed / auto reservoir markers lost on reboot, reservoir weekday in UTC | Fixed (`6cff4b4`, `9cf2287`) |
+| Calendar day > 255 wraps, `getCurrentGrowDay` without caller | Fixed: `uint16_t` day, dead code removed |
+| `enableCycling(AirPump, false)` stale state | Fixed (`59262c5`) |
+| WATER_FILLING / EMPTYING open only within 100 ms of entry | Fixed (`9a7c5a0`) |
+| PSM recovery never matched fill/drain events | Fixed (`652266c`) |
+
+Still open (observations, not orders):
+
+- ASG soft-start ramp is never configured (owner question in `QUESTIONS.md`).
+- pH dosing uses the 27.4 L delta volume, not the total; `PH_PROCESSING` uses the HAL range 5.5-6.2 while
+  `PH_CALCULATING` uses the calendar range; any pH above 5.85 doses at least 0.5 mL.
+- An alert type that was resolved once is never raised again until reboot (`updateAlertStatus` only updates the
+  resolved entry): EC_HIGH, EC_LOW, PH_CRITICAL. `hasActiveAlerts()` also counts resolved entries. Pinned by
+  `// SUSPECT:` tests in `tests/test_alerts.cpp`; kept on purpose so far. Relevant for watching the new EC dosing:
+  look for the `EC_HIGH` log line, not only the alert.
+- `ezo_ph_uart` with `*OK` response codes on (factory default `RESPONSE,1`) shifts the answers by one line; the
+  deployed circuit runs `RESPONSE,0`. A replacement circuit must be set to `RESPONSE,0` (`tests/test_ezo_ph_uart.cpp`).
+- pH calibration: the "30 s wait between batches" never existed in practice (removed, timing unchanged).
+- Generated `main.cpp.o` was 109 KB (`setup()` 48 KB) before the lambda move; not re-measured.
+- No loop-time measurement on hardware since October.

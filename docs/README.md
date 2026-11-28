@@ -8,7 +8,7 @@ For the firmware itself start with `AGENTS.md` (architecture, rules) and `FSMINF
 
 | File | Content | Trust |
 |---|---|---|
-| `CONTROL_LOGIC.md` | Why pH and EC control work the way they do, plus a table of where the code differs from the original specs and one known unit problem in EC dosing | Current (2026-11-14). `FSMINFO.md` wins on behavior. |
+| `CONTROL_LOGIC.md` | Why pH and EC control work the way they do, plus a table of where the code differs from the original specs and the EC K-factor definition (fixed 2026-11-28) | Current (2026-11-28). `FSMINFO.md` wins on behavior. |
 | `LESSONS.md` | Rules learned from the RISC-V alignment crash and the watchdog resets | Current |
 | `EC_Sensor_Calibration.md` | EC/TDS conversion pipeline, temperature compensation, one-point calibration | Current. Code comments cite its section numbers. |
 | `WEBUI_PERFORMANCE_CLEANUP_PLAN.md` | Web UI slowness analysis and the cleanup options | Current (2026-10-04) |
@@ -24,7 +24,7 @@ its keys match the publish block in `plantOS.yaml`.
 |---|---|---|
 | `DESK_DISPLAY_FIRMWARE.md` | Spec for the e-ink desk display that subscribes to `plantos/vitals` | Contract. Keep the payload keys byte-compatible. |
 | `HETZNER_LOGGING_SETUP.md` | Setup plan for the server side: Mosquitto, Telegraf, InfluxDB, Grafana | Contract for the payload. The server steps cannot be checked from this repo. |
-| `HETZNER_DEBUG_LOG_CAPTURE.md` | Server-side capture of the device log from `plantos/debug` | Same. What arrives there depends on the firmware's log level. |
+| `HETZNER_DEBUG_LOG_CAPTURE.md` | Server-side capture of the device log from `plantos/debug`; the top section describes what runs now (Loki + Grafana "PlantOS Debug", Nextcloud archive) | Same. What arrives there depends on the firmware's log level. |
 
 ## Plans that are not implemented
 

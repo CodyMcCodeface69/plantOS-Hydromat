@@ -4,7 +4,20 @@ Entry point for the overhaul. Read this file, then `LOG.md` (where the last sess
 then `IMPLEMENTATION.md` (the ordered step list with checkboxes) and only the workstream you are working on. `AGENTS.md` stays the reference for
 architecture and coding rules; this folder is about **what to change and why**.
 
-Prepared 2026-11-14 against commit `99a181e`. The sprint runs until **2026-11-16 23:59**.
+Prepared 2026-11-14 against commit `99a181e`. The sprint ran until 2026-11-16; the wrap-up and the EC dosing fix
+followed on 2026-11-28. **Status: finished, not flashed yet.**
+
+## Result (2026-11-28)
+
+- **Flash 86.3 % → 76.3 %** (1,583,438 → 1,400,288 B), RAM 39,256 → 37,356 B, production log level INFO.
+- **Structure:** `controller.cpp` 4854 → 1210 lines plus role files; every YAML lambda is one controller call; no
+  `on_boot` lambda; `CentralStatusLogger` is only the alert book; ~315 host tests (`task test`).
+- **Presets** Anzucht / Mutter / Haupt switchable at runtime, calendars as phase tables, per-preset grow day.
+- **Fixes:** auto-feed / reservoir markers survive reboots, fill/drain entry, PSM recovery for water operations,
+  non-blocking pH read, **EC dosing** (dose = ΔEC × K, `86fc5f0`).
+- **UI evaluation:** prototype in `plan/ui-eval/`, owner feedback open.
+- **Next:** flash with `TEST_ON_DEVICE.md` (checklist + rollback), then measure `TO_MEASURE.md`, answer `QUESTIONS.md`.
+  Leftovers for later: `TODO.md`, section "From the Nov 2026 overhaul".
 
 ## Goal
 
@@ -18,7 +31,7 @@ Get the repo and the firmware into good shape:
 The workstream files give the intent and the hard constraints. **How** to do it is up to you.
 Challenge anything here that turns out to be wrong.
 
-## Hard constraints
+## Hard constraints (during the sprint; "no flashing" no longer applies)
 
 - **Build only, no flashing.** The owner is travelling and the device is out of reach.
   "Done" means it compiles (`task build`) and passes `task config_validate`. The device runs
@@ -34,7 +47,7 @@ Challenge anything here that turns out to be wrong.
   You can use short-lived branches, but fast-forward or merge them yourself and delete them.
   See `01-cleanup.md` for the old `BLE-Shelly` branch.
 
-## Environment (this laptop)
+## Environment
 
 ```bash
 cd ~/Coding/plantOS-Hydromat
@@ -43,17 +56,18 @@ task config_validate          # ~20 s
 task build                    # ~6 min cold, much faster incremental
 ```
 
-There is no Nix and no direnv on this machine. `task` and `uv` are in `~/.local/bin`. PlatformIO
-lives in `.platformio/` inside the repo.
+Ubuntu laptop: no Nix, `task` and `uv` in `~/.local/bin`. MacBook (since 2026-11-28): the venv also contains `task`
+(`go-task-bin`); Python 3.12 via uv. PlatformIO lives in `.platformio/` inside the repo on both.
 
 ## Workstreams
 
 | # | File | Status |
 |---|---|---|
 | 1 | `01-cleanup.md`, repo and code hygiene | done 2026-11-14 |
-| 2 | `02-lean-fast.md`, performance, flash, structure | mostly done (2.3, 2.6 open) |
+| 2 | `02-lean-fast.md`, performance, flash, structure | done 2026-11-15 (2.3 status logger, 2.6 EZO read included) |
 | 3 | `03-presets.md`, runtime presets | done 2026-11-15, untested on hardware (`TEST_ON_DEVICE.md`, `TO_MEASURE.md`) |
 | 4 | `04-ui-eval.md`, custom web UI evaluation | done 2026-11-14 (`plan/ui-eval/`), owner feedback open |
+| – | Wrap-up and EC dosing fix | done 2026-11-28 |
 
 Suggested order: 1 → 2 → 3, with 4 in parallel. Cleanup first makes everything after it
 cheaper to read. Re-order if you see a better path.

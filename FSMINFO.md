@@ -2,9 +2,8 @@
 
 **IMPORTANT**: This file is the **authoritative source** for PlantOS Controller FSM behavior. All implementation changes to FSM states, transitions, triggers, or actuator control **MUST** be reflected in this document.
 
-**Location**: `/home/cody/plantOS-testlab/FSMINFO.md`
-**Component**: `components/plantos_controller/controller.cpp` and `controller.h`
-**Last Updated**: 2026-11-15 (presets)
+**Component**: `components/plantos_controller/` (`controller.cpp`/`.h` plus the role files, see "Code Locations")
+**Last Updated**: 2026-11-28 (EC states, EC dose formula, code locations)
 
 ---
 
@@ -466,6 +465,11 @@ FEED OPERATION (complete sequence: Fill → Nutrients → pH)
 | WATER_FILLING      | - Turn ON WaterValve (until HIGH sensor or 10-min timeout; ASG backstop 600s)<br>- Opened once per entry, on the first handler call after the transition (entry flag reset by `transitionTo`; until 2026-11-14 only within the first 100 ms and skipped after a fill cut short by stop/pause)<br>- **Aborts to IDLE if water level sensors unavailable (no blind fill)** |
 | WATER_EMPTYING     | - Turn ON WastewaterPump (until EMPTY sensor OFF or 300s timeout; ASG backstop 1800s)<br>- Started once per entry, on the first handler call (same entry flag as WATER_FILLING) |
 | FEED_FILLING       | - Turn ON WaterValve (calc'd duration, or until HIGH sensor)<br>- **Aborts to IDLE if water level sensors unavailable (no blind fill)** |
+| EC_PROCESSING      | - None (reads EC; below target − tolerance → EC_CALCULATING, above target + 1.5 × tolerance → alert, else IDLE / pH) |
+| EC_CALCULATING     | - None. Dose (mL/L) = (target − EC) × `ec_K_feed_` (mL/L per µS/cm, learned), split A:B:C by the calendar ratio, each pump capped at its calendar mL/L × tank volume (LOW→HIGH delta). Gap ≤ 10 µS/cm or no calendar ratio → IDLE |
+| EC_FEEDING         | - NutrientPumpA, then B, then C, one at a time: ON for dose / flow rate (+200 ms margin), zero doses skipped. Mother mix ends here → IDLE |
+| EC_MIXING          | - None (air pump runs on its own Shelly pattern); waits 300 s |
+| EC_MEASURING       | - None. 30 s settle, then reads EC, updates the EC K-factor (EMA, see `docs/CONTROL_LOGIC.md`), in range → pH correction; else retry (automatic: EC_CALCULATING, max 3; manual Feed: EC_FEEDING, max 20) |
 
 ## Persistent State Manager (PSM) Events
 
@@ -555,7 +559,9 @@ Every `start*()` below also needs the functions of the active preset (see "Prese
 | PH_MEASURING       | 30s (normal) / 5min (post EC feeding) / 10min (post water fill) | → PH_CALCULATING |
 | PH_INJECTING       | Calculated dose + 200ms    | → PH_MIXING |
 | PH_MIXING          | Tank-volume based, 30–600 s (`calculatePhMixingDuration`); without the preset's air pump × `no_air_pump_settle_factor` (max 20 min) | → PH_MEASURING (loop back to verify) |
+| EC_FEEDING         | Sum of pump on-times (dose / flow rate + 200 ms each) | → EC_MIXING (mother mix → IDLE) |
 | EC_MIXING          | 300 s; without the preset's air pump × `no_air_pump_settle_factor` (max 20 min) | → EC_MEASURING |
+| EC_MEASURING       | 30 s settle | → PH_PROCESSING (in range or attempts used up, EC_LOW alert) or retry |
 | WATER_FILLING      | 10min (safety backup) or HIGH sensor | → IDLE (sets `auto_ec_check_pending_`; IDLE dispatches EC_PROCESSING when not night mode)<br>Immediate abort → IDLE if water level sensors unavailable |
 | WATER_EMPTYING     | 300s (fallback) or EMPTY sensor OFF | → IDLE |
 | FEED_FILLING       | Calculated or sensor       | → FEEDING<br>Immediate abort → IDLE if water level sensors unavailable |
@@ -612,6 +618,9 @@ All actuator commands flow through ActuatorSafetyGate which provides:
 
 ## 5. Maximum Attempt Limits
 - pH correction: max 5 attempts before aborting to IDLE
+- EC feeding: max 3 automatic steps per cycle (`MAX_EC_ATTEMPTS`), max 20 manual installments
+  (`FEEDING_MANUAL_MAX_CYCLES`); then EC_LOW alert and on to the pH correction. Each automatic step is also capped
+  at the calendar dose per pump, and automatic EC feedings are at least 12 h apart
 - Prevents infinite loops in case of dosing errors
 
 ## 6. Temperature Compensation
@@ -921,16 +930,18 @@ When transitioning TO IDLE or NIGHT states (future enhancement):
 
 ## Code Locations
 
-- **State Enum**: `components/plantos_controller/controller.h:46-62` (ControllerState enum)
-- **State Handlers**: `components/plantos_controller/controller.cpp` (handleInit, handleIdle, etc.)
-- **Public API**: `components/plantos_controller/controller.h:149-218` (start* methods, setTo* methods)
-- **State Dispatch**: `components/plantos_controller/controller.cpp:214-274` (loop() switch statement)
+- **State Enum**: `enum class ControllerState` in `components/plantos_controller/controller.h` (~line 54)
+- **State Handlers**: by role in `components/plantos_controller/`: `controller.cpp` (INIT, IDLE, NIGHT, SHUTDOWN,
+  PAUSE, ERROR, PSM recovery), `ph_control.cpp` (PH_*), `ec_control.cpp` (FEEDING, EC_*), `water_ops.cpp`
+  (WATER_FILLING, WATER_EMPTYING, FEED_FILLING), `scheduling.cpp` (night mode, light, auto triggers), `presets.cpp`
+- **Public API**: `public:` section of `controller.h` (~lines 91-497); start guard `canStart()` in `controller.cpp`
+- **State Dispatch**: `loop()` switch statement in `controller.cpp` (~line 107)
 - **Transitions**: Each handler calls `transitionTo(ControllerState)` to change states
 
 ## Testing Changes
 
 After modifying the FSM:
-1. Build and flash firmware: `task run`
+1. `task test` (host tests drive most handlers tick by tick), then build and flash: `task run`
 2. Verify LED behavior matches state description
 3. Test all transitions into and out of modified states
 4. Verify PSM recovery if state uses persistence
@@ -939,6 +950,6 @@ After modifying the FSM:
 
 ---
 
-**Document Version**: 1.1
-**Last Updated**: 2026-01-05
+**Document Version**: 1.2
+**Last Updated**: 2026-11-28 (consistency pass after the Nov 2026 overhaul; EC states and EC dose formula)
 **Maintained By**: PlantOS Development Team

@@ -107,7 +107,7 @@ EcDoses calcEcDoses(float delta_ec, float k, float tank_L, float rA, float rB, f
     EcDoses doses{false, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
 
     // Total dose in mL/L using adaptive K-factor
-    doses.total_ml_per_L = delta_ec / k;
+    doses.total_ml_per_L = delta_ec * k;
 
     float r_total = rA + rB + rC;
     if (r_total <= 0.0f) {

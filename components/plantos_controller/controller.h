@@ -695,10 +695,13 @@ private:
     // ========================================================================
 
     // EC Adaptive K-factor (docs/CONTROL_LOGIC.md)
-    float ec_K_feed_{0.00015f};                     // Current EC K-factor (EMA-smoothed), mL/L per µS/cm
+    // Dose (mL/L) = EC gap (µS/cm) * K. Start value 2.5 mL/L per mS/cm, about what the Haupt
+    // calendar implies (e.g. days 24-28: 4.4 mL/L for ~1.5 mS/cm rise).
+    static constexpr float EC_K_DEFAULT = 0.0025f;
+    float ec_K_feed_{EC_K_DEFAULT};                 // Current EC K-factor (EMA-smoothed), mL/L per µS/cm
     static constexpr float EC_K_EMA_ALPHA = 0.20f;
-    static constexpr float EC_K_MIN_CLAMP = 0.00002f;  // 0.02 mL/L per mS/cm → per µS/cm
-    static constexpr float EC_K_MAX_CLAMP = 0.00050f;  // 0.50 mL/L per mS/cm → per µS/cm
+    static constexpr float EC_K_MIN_CLAMP = 0.0005f;   // 0.5 mL/L per mS/cm
+    static constexpr float EC_K_MAX_CLAMP = 0.0100f;   // 10 mL/L per mS/cm
     float ec_pre_feeding_{0.0f};                    // EC value before feeding cycle started (µS/cm)
     float ec_total_ml_per_L_{0.0f};                 // Total mL/L dosed in current EC cycle (accumulated)
     uint8_t ec_attempt_count_{0};                   // Number of EC correction attempts in current cycle
@@ -710,7 +713,7 @@ private:
     float ec_dose_C_ml_{0.0f};                      // Calculated dose for NutrientPumpC (mL)
     bool ec_cycle_water_filled_{false};             // Guard: water fill happened during EC cycle
     bool auto_ec_check_pending_{false};             // Flag: trigger EC check after WATER_FILLING
-    static constexpr const char* NVS_KEY_EC_K = "EcKv2";  // v2: unit changed to µS/cm, invalidates stale mS/cm values
+    static constexpr const char* NVS_KEY_EC_K = "EcKv3";  // v3: dose = dEC * K (v2 values were never effective)
 
 
     // ========================================================================

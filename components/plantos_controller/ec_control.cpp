@@ -222,7 +222,7 @@ void PlantOSController::handleEcCalculating() {
         tank_volume_L = 10.0f;
     }
 
-    // Total dose in mL/L using adaptive K-factor (delta_ec / ec_K_feed_), split by the
+    // Total dose in mL/L using adaptive K-factor (delta_ec * ec_K_feed_), split by the
     // A:B:C ratio from CalendarManager and capped at the calendar max dose per pump
     const dosing_math::EcDoses doses = dosing_math::calcEcDoses(
         delta_ec, ec_K_feed_, tank_volume_L, schedule.nutrient_A_ml_per_liter,
@@ -241,8 +241,7 @@ void PlantOSController::handleEcCalculating() {
     ec_dose_B_ml_ = doses.b_ml;
     ec_dose_C_ml_ = doses.c_ml;
 
-    // Accumulate mL/L for K-factor update after mixing
-    ec_total_ml_per_L_ += doses.dosed_ml_per_L;
+    // ec_total_ml_per_L_ is accumulated once, in handleEcFeeding() after the pumps ran.
 
     ESP_LOGI(TAG, "[EC_CALCULATING] dEC %.1f uS/cm, K %.6f -> %.3f mL/L; A %.2f B %.2f C %.2f mL (%.1f L)",
              delta_ec, ec_K_feed_, total_ml_per_L, ec_dose_A_ml_, ec_dose_B_ml_, ec_dose_C_ml_, tank_volume_L);

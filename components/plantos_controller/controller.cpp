@@ -64,7 +64,7 @@ void PlantOSController::setup() {
         ph_K_ = psm_->loadFloat(NVS_KEY_PH_K, 0.07f);
 
         // Load adaptive EC K-factor from NVS
-        ec_K_feed_ = psm_->loadFloat(NVS_KEY_EC_K, 0.00015f);
+        ec_K_feed_ = psm_->loadFloat(NVS_KEY_EC_K, EC_K_DEFAULT);
 
         // Load calibration timestamps from NVS (Phase 7)
         last_ph_calibration_ts_ = (int64_t)psm_->loadInt32(NVS_KEY_PH_CALIB_TS, 0);

@@ -34,53 +34,53 @@ static int on_time_ms(const FakeHAL &hal, const std::string &pump) {
 }
 
 // ---------------------------------------------------------------------------
-// updateEcKFactor: K_obs = (mL/L) / dEC, clamp [0.00002, 0.0005], EMA alpha 0.2, final clamp
+// updateEcKFactor: K_obs = (mL/L) / dEC, clamp [0.0005, 0.01], EMA alpha 0.2, final clamp
 // ---------------------------------------------------------------------------
 
 TEST(ec_k_factor, ema_update_and_persist) {
   ControllerFixture f;
-  f.ctrl.ec_K_feed_ = 0.00015f;
-  // K_obs = 0.04 / 200 = 0.0002 ; K_new = 0.2 * 0.0002 + 0.8 * 0.00015 = 0.00016
-  f.ctrl.updateEcKFactor(800.0f, 1000.0f, 0.04f);
-  CHECK_NEAR(f.ctrl.ec_K_feed_, 0.00016f, 1e-8);
-  CHECK_NEAR(f.psm.loadFloat("EcKv2", -1.0f), 0.00016f, 1e-8);
+  f.ctrl.ec_K_feed_ = 0.0025f;
+  // K_obs = 0.6 / 200 = 0.003 ; K_new = 0.2 * 0.003 + 0.8 * 0.0025 = 0.0026
+  f.ctrl.updateEcKFactor(800.0f, 1000.0f, 0.6f);
+  CHECK_NEAR(f.ctrl.ec_K_feed_, 0.0026f, 1e-7);
+  CHECK_NEAR(f.psm.loadFloat("EcKv3", -1.0f), 0.0026f, 1e-7);
 }
 
 TEST(ec_k_factor, observed_k_is_clamped_before_ema) {
   ControllerFixture f;
-  f.ctrl.ec_K_feed_ = 0.00015f;
-  // K_obs = 1.0 / 100 = 0.01 -> 0.0005 ; K_new = 0.0001 + 0.00012 = 0.00022
-  f.ctrl.updateEcKFactor(800.0f, 900.0f, 1.0f);
-  CHECK_NEAR(f.ctrl.ec_K_feed_, 0.00022f, 1e-8);
+  f.ctrl.ec_K_feed_ = 0.0025f;
+  // K_obs = 2.0 / 100 = 0.02 -> 0.01 ; K_new = 0.002 + 0.002 = 0.004
+  f.ctrl.updateEcKFactor(800.0f, 900.0f, 2.0f);
+  CHECK_NEAR(f.ctrl.ec_K_feed_, 0.004f, 1e-7);
 
-  f.ctrl.ec_K_feed_ = 0.00015f;
-  // K_obs = 0.01 / 1000 = 0.00001 -> 0.00002 ; K_new = 0.000004 + 0.00012 = 0.000124
-  f.ctrl.updateEcKFactor(500.0f, 1500.0f, 0.01f);
-  CHECK_NEAR(f.ctrl.ec_K_feed_, 0.000124f, 1e-8);
+  f.ctrl.ec_K_feed_ = 0.0025f;
+  // K_obs = 0.1 / 1000 = 0.0001 -> 0.0005 ; K_new = 0.0001 + 0.002 = 0.0021
+  f.ctrl.updateEcKFactor(500.0f, 1500.0f, 0.1f);
+  CHECK_NEAR(f.ctrl.ec_K_feed_, 0.0021f, 1e-7);
 }
 
 TEST(ec_k_factor, result_is_clamped_after_ema) {
   ControllerFixture f;
-  f.ctrl.ec_K_feed_ = 0.001f;  // outside the valid range
-  f.ctrl.updateEcKFactor(800.0f, 900.0f, 1.0f);  // 0.2 * 0.0005 + 0.8 * 0.001 = 0.0009 -> 0.0005
-  CHECK_NEAR(f.ctrl.ec_K_feed_, 0.0005f, 1e-9);
+  f.ctrl.ec_K_feed_ = 0.05f;  // outside the valid range
+  f.ctrl.updateEcKFactor(800.0f, 900.0f, 2.0f);  // 0.2 * 0.01 + 0.8 * 0.05 = 0.042 -> 0.01
+  CHECK_NEAR(f.ctrl.ec_K_feed_, 0.01f, 1e-7);
 }
 
 TEST(ec_k_factor, guards_skip_the_update) {
   ControllerFixture f;
-  f.ctrl.ec_K_feed_ = 0.00015f;
+  f.ctrl.ec_K_feed_ = 0.0025f;
   f.ctrl.updateEcKFactor(800.0f, 849.0f, 0.04f);   // rise 49 < 50 uS/cm
   f.ctrl.updateEcKFactor(800.0f, 700.0f, 0.04f);   // EC fell
   f.ctrl.updateEcKFactor(800.0f, 1000.0f, 0.009f); // dose < 0.01 mL/L
   f.ctrl.ec_cycle_water_filled_ = true;
   f.ctrl.updateEcKFactor(800.0f, 1000.0f, 0.04f);
   f.ctrl.ec_cycle_water_filled_ = false;
-  CHECK_EQ(f.ctrl.ec_K_feed_, 0.00015f);
-  CHECK_EQ(f.psm.loadFloat("EcKv2", -1.0f), -1.0f);
+  CHECK_EQ(f.ctrl.ec_K_feed_, 0.0025f);
+  CHECK_EQ(f.psm.loadFloat("EcKv3", -1.0f), -1.0f);
 
   f.ctrl.updateEcKFactor(800.0f, 850.0f, 0.01f);   // exactly 50 uS/cm and 0.01 mL/L are accepted
-  // K_obs = 0.01 / 50 = 0.0002 ; K_new = 0.00016
-  CHECK_NEAR(f.ctrl.ec_K_feed_, 0.00016f, 1e-8);
+  // K_obs = 0.01 / 50 = 0.0002 -> 0.0005 ; K_new = 0.0001 + 0.002 = 0.0021
+  CHECK_NEAR(f.ctrl.ec_K_feed_, 0.0021f, 1e-7);
 }
 
 // ---------------------------------------------------------------------------
@@ -179,41 +179,45 @@ static ControllerState ec_calculating(ControllerFixture &f, float ec) {
   return f.ctrl.getCurrentState();
 }
 
-TEST(ec_dose, production_k_always_hits_the_calendar_cap) {
-  // SUSPECT (also described in docs/CONTROL_LOGIC.md, "the unit of EC_K_feed"): the dose is
-  // computed as delta_ec / K while K is learned as (mL/L) / delta_ec. With K inside its clamp
-  // range [0.00002, 0.0005] the quotient is always thousands of mL/L, so every automatic
-  // installment equals the cap = full calendar dose, whatever the EC gap or K is.
+TEST(ec_dose, default_k_doses_in_proportion_to_the_gap) {
+  // dose (mL/L) = dEC (uS/cm) * K ; default K 0.0025 = 2.5 mL/L per mS/cm
   ControllerFixture f;  // day 1: A=B=C=0.8 mL/L, target 500 ; tank 27.4 L
-  for (float k : {0.00002f, 0.00015f, 0.0005f}) {
-    for (float ec : {0.0f, 300.0f, 480.0f}) {
-      f.ctrl.ec_K_feed_ = k;
-      f.ctrl.ec_total_ml_per_L_ = 0.0f;
-      CHECK_EQ(ec_calculating(f, ec), ControllerState::EC_FEEDING);
-      CHECK_NEAR(f.ctrl.ec_dose_A_ml_, 21.92f, 5e-3);  // 0.8 mL/L * 27.4 L
-      CHECK_NEAR(f.ctrl.ec_dose_B_ml_, 21.92f, 5e-3);
-      CHECK_NEAR(f.ctrl.ec_dose_C_ml_, 21.92f, 5e-3);
-      CHECK_NEAR(f.ctrl.ec_total_ml_per_L_, 2.4f, 1e-3);  // the capped amount is what gets accounted
-    }
-  }
+  f.ctrl.ec_K_feed_ = 0.0025f;
+  CHECK_EQ(ec_calculating(f, 300.0f), ControllerState::EC_FEEDING);
+  // 200 * 0.0025 = 0.5 mL/L ; each pump 1/3 * 0.5 * 27.4 = 4.567 mL (cap 21.92)
+  CHECK_NEAR(f.ctrl.ec_dose_A_ml_, 4.567f, 5e-3);
+  CHECK_NEAR(f.ctrl.ec_dose_B_ml_, 4.567f, 5e-3);
+  CHECK_NEAR(f.ctrl.ec_dose_C_ml_, 4.567f, 5e-3);
+  // a smaller gap doses less
+  CHECK_EQ(ec_calculating(f, 450.0f), ControllerState::EC_FEEDING);
+  CHECK_NEAR(f.ctrl.ec_dose_A_ml_, 1.142f, 5e-3);  // 50 * 0.0025 / 3 * 27.4
+  // the dose is accounted for K learning only after the pumps ran (handleEcFeeding)
+  CHECK_EQ(f.ctrl.ec_total_ml_per_L_, 0.0f);
 }
 
-// The tests below pin the uncapped branch of the formula. It needs K >= ~100, which the
-// clamp makes unreachable in production; K is forced here to exercise the arithmetic.
-static const float K_UNCAPPED = 100.0f;
+TEST(ec_dose, k_scales_the_dose_until_the_calendar_cap) {
+  ControllerFixture f;  // day 1, ec 300 -> dEC 200
+  f.ctrl.ec_K_feed_ = 0.0005f;  // min clamp: 0.1 mL/L
+  ec_calculating(f, 300.0f);
+  CHECK_NEAR(f.ctrl.ec_dose_A_ml_, 0.913f, 5e-3);
+  f.ctrl.ec_K_feed_ = 0.01f;    // max clamp: 2.0 mL/L, below the 2.4 mL/L cap
+  ec_calculating(f, 300.0f);
+  CHECK_NEAR(f.ctrl.ec_dose_A_ml_, 18.267f, 5e-3);
+  ec_calculating(f, 0.0f);      // dEC 500 -> 5 mL/L -> capped at 0.8 mL/L per pump
+  CHECK_NEAR(f.ctrl.ec_dose_A_ml_, 21.92f, 5e-3);
+}
+
+// The tests below use K = 0.01 (max clamp): dose = dEC / 100 mL/L.
+static const float K_UNCAPPED = 0.01f;
 
 TEST(ec_dose, uncapped_formula_equal_ratio_day_1) {
   ControllerFixture f;
   f.ctrl.ec_K_feed_ = K_UNCAPPED;
   CHECK_EQ(ec_calculating(f, 300.0f), ControllerState::EC_FEEDING);
-  // dEC 200 / 100 = 2.0 mL/L ; each pump 1/3 * 2.0 * 27.4 = 18.267 mL (cap 21.92)
+  // dEC 200 * 0.01 = 2.0 mL/L ; each pump 1/3 * 2.0 * 27.4 = 18.267 mL (cap 21.92)
   CHECK_NEAR(f.ctrl.ec_dose_A_ml_, 18.267f, 5e-3);
   CHECK_NEAR(f.ctrl.ec_dose_B_ml_, 18.267f, 5e-3);
   CHECK_NEAR(f.ctrl.ec_dose_C_ml_, 18.267f, 5e-3);
-  CHECK_NEAR(f.ctrl.ec_total_ml_per_L_, 2.0f, 1e-3);
-  // accumulates over retries within one cycle
-  CHECK_EQ(ec_calculating(f, 400.0f), ControllerState::EC_FEEDING);  // 1.0 mL/L more
-  CHECK_NEAR(f.ctrl.ec_total_ml_per_L_, 3.0f, 1e-3);
 }
 
 TEST(ec_dose, uncapped_formula_ratio_split_day_10) {
@@ -236,7 +240,6 @@ TEST(ec_dose, cap_is_applied_per_pump) {
   CHECK_NEAR(f.ctrl.ec_dose_A_ml_, 39.456f, 5e-3);
   CHECK_NEAR(f.ctrl.ec_dose_B_ml_, 26.304f, 5e-3);
   CHECK_NEAR(f.ctrl.ec_dose_C_ml_, 13.152f, 5e-3);
-  CHECK_NEAR(f.ctrl.ec_total_ml_per_L_, 2.88f, 1e-3);
 }
 
 TEST(ec_dose, no_dose_within_10_uS_of_target) {
@@ -253,7 +256,7 @@ TEST(ec_dose, multiplier_scales_target) {
   f.ctrl.ec_K_feed_ = K_UNCAPPED;
   f.ctrl.setEcTargetMultiplier(1.2f);  // target 600
   CHECK_EQ(ec_calculating(f, 450.0f), ControllerState::EC_FEEDING);
-  // dEC 150 / 100 = 1.5 mL/L -> 41.1 mL total -> 13.7 each
+  // dEC 150 * 0.01 = 1.5 mL/L -> 41.1 mL total -> 13.7 each
   CHECK_NEAR(f.ctrl.ec_dose_A_ml_, 13.7f, 5e-3);
 }
 
@@ -292,8 +295,8 @@ TEST(ec_dose, missing_calendar_aborts) {
 
 TEST(ec_feeding, pump_on_times_follow_flow_rates) {
   ControllerFixture f;
-  f.ctrl.ec_K_feed_ = 0.00015f;
-  ec_calculating(f, 300.0f);  // 21.92 mL per pump (capped, see ec_dose tests)
+  f.ctrl.ec_K_feed_ = 0.1f;  // large K: 21.92 mL per pump (calendar cap)
+  ec_calculating(f, 300.0f);
   run_ec_feeding(f);
   CHECK_EQ(f.ctrl.getCurrentState(), ControllerState::EC_MIXING);
   // on-time = dose / flow rate + 200 ms margin (10 ms tick)
@@ -310,17 +313,18 @@ TEST(ec_feeding, pump_on_times_follow_flow_rates) {
   }
 }
 
-TEST(ec_feeding, automatic_cycle_counts_the_dose_twice_for_k_learning) {
-  // SUSPECT: handleEcCalculating adds the dose to ec_total_ml_per_L_ (controller.cpp ~2333) and
-  // handleEcFeeding adds the same dose again when the last pump finishes (~2370). In the
-  // automatic path (EC_CALCULATING -> EC_FEEDING) the K-factor update therefore sees 2x the
-  // real mL/L. The manual path (FEEDING -> EC_FEEDING) counts once.
+TEST(ec_feeding, automatic_cycle_counts_the_dose_once_for_k_learning) {
+  // Until 2026-11 handleEcCalculating also added the dose, so K learning saw 2x the real mL/L.
   ControllerFixture f;
-  f.ctrl.ec_K_feed_ = 0.00015f;
+  f.ctrl.ec_K_feed_ = 0.1f;
   ec_calculating(f, 300.0f);
-  CHECK_NEAR(f.ctrl.ec_total_ml_per_L_, 2.4f, 1e-3);  // real dose: 3 x 21.92 mL / 27.4 L
+  CHECK_EQ(f.ctrl.ec_total_ml_per_L_, 0.0f);
   run_ec_feeding(f);
-  CHECK_NEAR(f.ctrl.ec_total_ml_per_L_, 4.8f, 1e-3);  // what updateEcKFactor will get
+  CHECK_NEAR(f.ctrl.ec_total_ml_per_L_, 2.4f, 1e-3);  // real dose: 3 x 21.92 mL / 27.4 L
+  // a retry in the same cycle adds its dose
+  ec_calculating(f, 400.0f);  // dEC 100 * 0.1 = 10 mL/L -> capped, 2.4 mL/L again
+  run_ec_feeding(f);
+  CHECK_NEAR(f.ctrl.ec_total_ml_per_L_, 4.8f, 1e-3);
 }
 
 TEST(ec_feeding, zero_dose_pumps_are_skipped) {
@@ -427,13 +431,13 @@ static ControllerState ec_measuring(ControllerFixture &f, float ec_after) {
 
 TEST(ec_measuring, in_range_finishes_with_ph_check_and_learns_k) {
   ControllerFixture f;  // day 1: min 400
-  f.ctrl.ec_K_feed_ = 0.00015f;
+  f.ctrl.ec_K_feed_ = 0.0025f;
   f.ctrl.ec_pre_feeding_ = 300.0f;
-  f.ctrl.ec_total_ml_per_L_ = 0.04f;
+  f.ctrl.ec_total_ml_per_L_ = 0.6f;
   CHECK_EQ(ec_measuring(f, 500.0f), ControllerState::PH_PROCESSING);
   CHECK_EQ(f.ctrl.ec_attempt_count_, 1);
   CHECK(f.ctrl.ph_post_feed_stabilize_);
-  CHECK_NEAR(f.ctrl.ec_K_feed_, 0.00016f, 1e-8);  // 0.04 / 200 = 0.0002 -> EMA
+  CHECK_NEAR(f.ctrl.ec_K_feed_, 0.0026f, 1e-7);  // 0.6 / 200 = 0.003 -> EMA
   CHECK_EQ(std::string(f.psm.getLastEvent().eventID), std::string("PH_CORRECTION"));
 }
 

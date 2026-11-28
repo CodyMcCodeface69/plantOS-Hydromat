@@ -19,7 +19,7 @@ reordering the struct did.
   `components/persistent_state_manager/persistent_state_manager.h`.
 - Do not use `__attribute__((packed))` on structs with 64-bit or float members.
 - Changing a struct that is stored in NVS changes its binary layout. Old records become
-  unreadable. Use a new NVS key (the code does this, e.g. `EcKv2`) or accept a reset of that value.
+  unreadable. Use a new NVS key (the code does this, e.g. `EcKv3`) or accept a reset of that value.
 
 **How to recognise it.** `MCAUSE 0x7` (store) or `0x5` (load), a fault address that is not a
 multiple of 4, often inside a queue or NVS call. Decode addresses with `task decode -- 0x...`.

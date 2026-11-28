@@ -68,7 +68,7 @@ TEST(acid_dose, k_factor_defaults) {
   ControllerFixture f;
   f.ctrl.setup();
   CHECK_NEAR(f.ctrl.get_ph_k_factor(), 0.07f, 1e-6);
-  CHECK_NEAR(f.ctrl.ec_K_feed_, 0.00015f, 1e-9);
+  CHECK_NEAR(f.ctrl.ec_K_feed_, 0.0025f, 1e-9);
 }
 
 // ---------------------------------------------------------------------------

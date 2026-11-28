@@ -33,7 +33,7 @@ code on 2026-11-14 (`controller.h`, `controller.cpp`, `plantOS.yaml`).
 - Feeding is triggered by EC, not by time: dose when EC < target − tolerance. No dosing when
   EC > target + 1.5 × tolerance, because high EC after evaporation is fixed by water, not nutrients.
 - The intended step size is proportional to the EC gap through a self-learning factor `EC_K_feed`
-  (EMA α = 0.20, NVS key `EcKv2`). See "Known problem" below.
+  (EMA α = 0.20, NVS key `EcKv3`). See "The EC K-factor" below.
 - At least 12 h between automatic EC feedings (`EC_MIN_INTERVAL_S`), at most 3 attempts per cycle.
 - Order after a refill: fill → EC check and feeding → mix → pH correction → IDLE. pH comes last
   because nutrients shift pH.
@@ -67,17 +67,13 @@ code on 2026-11-14 (`controller.h`, `controller.cpp`, `plantOS.yaml`).
 | Manual confirmation of grow-phase changes | specified | not implemented; the calendar advances by day |
 | pH calibration | 2-point | 3-point (4.00 / 7.00 / 10.01) |
 
-## Known problem: the unit of `EC_K_feed`
+## The EC K-factor `EC_K_feed` (fixed 2026-11-28)
 
-Found while checking this note against the code, not fixed here (docs-only change).
-
-- The spec gives the start value 0.15 as **EC rise per dose** (mS/cm per mL/L), but its update
-  formula computes **dose per EC rise** (mL/L per mS/cm). The two are reciprocal.
-- The code stores `ec_K_feed_ = 0.00015` with clamps 0.00002–0.0005 and learns it as
-  `mL/L ÷ µS/cm`, but computes the dose as `delta_ec / ec_K_feed_`
-  (`controller.cpp`, EC_CALCULATING). For a gap of 500 µS/cm that is about 3,300,000 mL/L.
-- The result is then capped at the calendar dose per pump. So, as far as reading the code shows,
-  every EC feeding step doses the **full calendar dose** and the learned factor has no effect.
-  Dosing stays bounded by the calendar cap and the attempt limit.
-- A fix has to pick one definition, convert the start value and clamps to µS/cm consistently, and
-  use a new NVS key.
+- Definition: **dose per EC rise**, mL/L per µS/cm. Dose of one step = `(target − EC) × K`, split
+  A:B:C by the calendar ratio and capped per pump at the calendar dose (`dosing_math::calcEcDoses`).
+- Learning after each measurement: `K_observed = cycle mL/L ÷ EC rise since cycle start`, clamped,
+  then EMA α = 0.20 (`dosing_math::ecKUpdate`). The cycle mL/L is counted once, after the pumps ran.
+- Start value 0.0025 (2.5 mL/L per mS/cm, about what the Haupt calendar implies), clamp
+  0.0005–0.01 (0.5–10 mL/L per mS/cm). NVS key `EcKv3`; older `EcKv2` values are ignored.
+- Before the fix the dose was `delta_ec / K` (always capped, so every step dosed the full calendar
+  amount) and the cycle mL/L was counted twice. The spec's 0.15 is the reciprocal unit (mS/cm per mL/L).

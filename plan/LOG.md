@@ -177,3 +177,11 @@ Work is split across subagents with path ownership; only one agent builds at a t
   (`CentralStatusLogger` description, the `delay()` note in the coding rules, the "WiFi Scan" include line, entity count)
   and `MAP.md`; (4) wrap-up section of `IMPLEMENTATION.md`: debug build, order `TEST_ON_DEVICE.md` as a first-flash
   checklist with the rollback, check `TO_MEASURE.md` / `QUESTIONS.md` / `FSMINFO.md`, workstream table in `README.md`.
+
+## 2026-11-28: build environment on the MacBook, EC dosing fix (Opus)
+- New `.venv` (Python 3.12 via uv, ESPHome 2025.4.2, go-task, esp-idf-monitor). The system Python 3.14 has no pip/venv;
+  uv came from PyPI through the local `python:3.12-slim` Docker image. Cold build ~5 min.
+- Cold production build of `08aa114`: green (verifies the unverified state from 2026-11-15).
+- EC dosing fixed on owner request: dose = ΔEC × K, K in mL/L per µS/cm (default 0.0025, clamp 0.0005-0.01, NVS
+  `EcKv3`), double accumulation of the cycle dose removed. Tests 315 / 2290 green. Flash 1,400,288 B (76.3 %), RAM 37,356 B.
+- Security stays unchanged (owner decision). Wrap-up items from `RESUME.md` still open.

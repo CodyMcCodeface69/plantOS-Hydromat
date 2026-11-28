@@ -183,8 +183,8 @@ TEST(dosing_math, ec_window_and_classify) {
 }
 
 TEST(dosing_math, ec_doses_split_by_ratio) {
-  // SUSPECT (kept): total = delta_ec / k = 400 / 200 = 2 mL/L
-  auto d = dosing_math::calcEcDoses(400.0f, 200.0f, 20.0f, 1.0f, 1.0f, 2.0f);
+  // total = delta_ec * k = 400 * 0.005 = 2 mL/L
+  auto d = dosing_math::calcEcDoses(400.0f, 0.005f, 20.0f, 1.0f, 1.0f, 2.0f);
   CHECK(d.valid);
   CHECK_NEAR(d.total_ml_per_L, 2.0f, 1e-6);
   CHECK_NEAR(d.a_ml, 10.0f, 1e-5);   // 1/4 * 2 * 20
@@ -194,8 +194,8 @@ TEST(dosing_math, ec_doses_split_by_ratio) {
 }
 
 TEST(dosing_math, ec_doses_capped_at_calendar_dose) {
-  // total = 400 / 50 = 8 mL/L; uncapped A = 1/4*8*20 = 40 > cap 1*20
-  auto d = dosing_math::calcEcDoses(400.0f, 50.0f, 20.0f, 1.0f, 1.0f, 2.0f);
+  // total = 400 * 0.02 = 8 mL/L; uncapped A = 1/4*8*20 = 40 > cap 1*20
+  auto d = dosing_math::calcEcDoses(400.0f, 0.02f, 20.0f, 1.0f, 1.0f, 2.0f);
   CHECK_NEAR(d.a_ml, 20.0f, 1e-5);
   CHECK_NEAR(d.b_ml, 20.0f, 1e-5);
   CHECK_NEAR(d.c_ml, 40.0f, 1e-5);   // uncapped 80, cap 2*20
@@ -203,11 +203,11 @@ TEST(dosing_math, ec_doses_capped_at_calendar_dose) {
 }
 
 TEST(dosing_math, ec_doses_invalid_ratio_and_zero_tank) {
-  auto d = dosing_math::calcEcDoses(400.0f, 200.0f, 20.0f, 0.0f, 0.0f, 0.0f);
+  auto d = dosing_math::calcEcDoses(400.0f, 0.005f, 20.0f, 0.0f, 0.0f, 0.0f);
   CHECK(!d.valid);
   CHECK_NEAR(d.total_ml_per_L, 2.0f, 1e-6);
   CHECK_EQ(d.a_ml + d.b_ml + d.c_ml, 0.0f);
-  d = dosing_math::calcEcDoses(400.0f, 200.0f, 0.0f, 1.0f, 1.0f, 2.0f);
+  d = dosing_math::calcEcDoses(400.0f, 0.005f, 0.0f, 1.0f, 1.0f, 2.0f);
   CHECK(d.valid);
   CHECK_EQ(d.dosed_ml_per_L, 0.0f);
 }

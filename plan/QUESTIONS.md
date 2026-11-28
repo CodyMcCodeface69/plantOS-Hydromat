@@ -8,13 +8,6 @@ The owner answers asynchronously. Park a question here, pick a sensible default,
   wastewater pump, air pump, grow light does the Anzucht setup have? Default until answered: none of them
   (pH probe + acid pump only). All five are switchable in the UI, so a wrong default costs five taps.
 
-- **EC dosing bug** (found 2026-11-14, verified in `controller.cpp` `handleEcCalculating`): the adaptive EC factor is
-  stored as mL/L per µS/cm, but the dose is computed as `delta_ec / K` instead of `delta_ec * K`. The result is huge and
-  gets capped, so **every EC feeding step doses the full calendar amount** and the learned factor does nothing. A plain
-  fix is not safe either: the default (0.00015) and the clamp range (max 0.0005) look about 5-10x too low for a 3-part
-  nutrient (roughly 2 mL/L per mS/cm), so a "correct" formula would dose tiny amounts over many retries.
-  Question: what do your logs show per EC step (dose in mL/L and EC rise)? Default until answered: **behavior unchanged**
-  (the system has been growing with it), the bug is documented and pinned by a host test.
 - **Soft-start**: the ASG PWM ramp is never configured, so pumps switch on at once. Was that deliberate? Default: leave off.
 
 - **Custom UI direction**: open `plan/ui-eval/prototype/index.html?mock` (5 minutes). Is this the direction? If yes:
@@ -56,3 +49,5 @@ The owner answers asynchronously. Park a question here, pick a sensible default,
 - Mutter hardware: nutrient pumps, water valve + level sensors, wastewater pump. No air pump, no grow light. (2026-11-14)
 - Log level: INFO in production, DEBUG in the debug build. (2026-11-14)
 - `BLE-Shelly`: tag + delete, keep only the 8 MB partition idea as an opt-in. (2026-11-14)
+- **EC dosing bug** (answered 2026-11-28): fix it. Dose = ΔEC × K (mL/L per µS/cm), start K 0.0025, clamp
+  0.0005-0.01, new NVS key `EcKv3`, the cycle dose is counted once for learning. Still capped at the calendar dose.

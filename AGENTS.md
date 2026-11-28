@@ -28,7 +28,7 @@ change, night mode and grow-light scheduling over a 120-day grow calendar. The s
 | `FSMINFO.md` | **Authoritative for FSM behavior** (see below) |
 | `PINOUT.md` | Current, verified against `plantOS.yaml` on 2026-11-14 |
 | `docs/README.md` | Index of `docs/` with a trust level per file. Start there for topic docs. |
-| `docs/CONTROL_LOGIC.md` | Current. Rationale for pH/EC control, spec-vs-code table, the known EC dosing unit problem. |
+| `docs/CONTROL_LOGIC.md` | Current. Rationale for pH/EC control, spec-vs-code table, the EC K-factor definition. |
 | `docs/LESSONS.md` | Current. RISC-V alignment, no logging from callbacks/tasks, watchdog. |
 | `docs/WEBUI_PERFORMANCE_CLEANUP_PLAN.md` | Current. Web UI slowness analysis and options. |
 | `docs/DESK_DISPLAY_FIRMWARE.md`, `docs/HETZNER_*.md` | Interface contracts (`plantos/vitals`, `plantos/debug`). Do not break. |
@@ -117,7 +117,7 @@ PSM recovery. **Update it** in the same change whenever you modify any of those 
 - Public API (start*/set*/is*, auto toggles, setToShutdown/Pause/Idle, emergencyStop):
   `controller.h:200-440`.
 - pH dosing uses a K-factor (EMA-updated, exposed as the `ph_k_factor_slider` number).
-  EC feeding uses `ec_K_feed_`.
+  EC feeding uses `ec_K_feed_` (mL/L per µS/cm, dose = ΔEC × K, capped at the calendar dose).
 
 ## Presets (Anzucht / Mutter / Haupt)
 
@@ -187,9 +187,6 @@ Give every new entity a group.
 - **Flash size:** the device runs the 4 MB layout. `plantOS.yaml` has a commented opt-in for 8 MB (`partitions_8mb.csv`,
   keeps NVS in place). It needs **one USB flash**; never OTA an 8 MB build onto the 4 MB layout, and never set
   `flash_size` alone (ESPHome's generated layout moves NVS and loses grow day, K-factors and calibration).
-- **EC dosing math is inverted** (`controller.cpp`, `handleEcCalculating`): `ec_K_feed_` is mL/L per µS/cm, but the dose is
-  `delta_ec / ec_K_feed_`. The result is always cut down to the calendar dose, so every EC step doses the full calendar
-  amount and the learned K has no effect. Not fixed without the owner (see `plan/QUESTIONS.md`).
 - **Soft-start is not active**: `ActuatorSafetyGate::setRampDuration()` is never called, so outputs switch at once.
 
 ## Coding rules

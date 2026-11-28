@@ -47,7 +47,7 @@ TEST(status_report, contains_every_topic) {
   f.hal.pump_states["AirPump"] = true;
   f.hal.pump_states["GrowLight"] = true;
   f.ctrl.ph_K_ = 0.07f;
-  f.ctrl.ec_K_feed_ = 0.00015f;
+  f.ctrl.ec_K_feed_ = 0.0025f;
   f.ctrl.status_logger_.updateI2CHardwareStatus({{0x76, "BME280 Air Sensor", true, true}});
   f.ctrl.status_logger_.updateAlertStatus("TEMP_HIGH", "Water 29.1 C");
   f.ctrl.status_logger_.updateAlertWithContext("PUMP_REJECTION_ACID", "Acid pump rejected", "", "Check max duration",
@@ -65,7 +65,7 @@ TEST(status_report, contains_every_topic) {
   CHECK(r.has("Sensors: pH 6.12 | EC 1450 uS/cm | water 21.3 C | level H/L/E 0/1/1 NORMAL | air -"));
   CHECK(r.has("Actuators: acid 0 A 0 B 0 C 0 valve 0 | air 1 drain 0 light 1"));
   CHECK(r.has("Hardware: EZO pH ok | DS18B20 ok | level sensors ok | I2C 0x76 BME280 Air Sensor ok | Shelly online, up 0h16m"));
-  CHECK(r.has("K: pH 0.0700 | EC feed 0.000150 | EC calibration 1.000"));
+  CHECK(r.has("K: pH 0.0700 | EC feed 0.002500 | EC calibration 1.000"));
   CHECK(r.has("PSM: PH_CORRECTION (status 0,"));
   CHECK(r.has("Last refusal: ") && r.has("feed: night mode"));
   CHECK(r.has("[W][plantos_controller] Alerts (2):"));

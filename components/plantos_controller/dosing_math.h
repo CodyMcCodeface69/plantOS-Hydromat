@@ -59,17 +59,17 @@ EcLevel classifyEc(float ec, float target, float tolerance);
 /// Per-pump doses of one EC-calculated feeding step.
 struct EcDoses {
     bool valid;            ///< false when rA + rB + rC <= 0 (the dose fields are then 0)
-    float total_ml_per_L;  ///< delta_ec / k
+    float total_ml_per_L;  ///< delta_ec * k
     float a_ml;
     float b_ml;
     float c_ml;
     float dosed_ml_per_L;  ///< (a + b + c) / tank_L, or 0 when tank_L <= 0
 };
 
-/// Splits total = delta_ec / k (mL/L) over the pumps by the calendar ratio rA:rB:rC (mL/L) and
+/// Splits total = delta_ec * k (mL/L) over the pumps by the calendar ratio rA:rB:rC (mL/L) and
 /// caps each pump at its calendar dose r * tank_L.
-/// NOTE: `delta_ec / k` is the arithmetic the firmware has always used. Whether it should be
-/// `delta_ec * k` is an open owner decision; do not change it here.
+/// k is mL/L per µS/cm, the same unit ecKUpdate() learns (until 2026-11 this was delta_ec / k,
+/// which always hit the cap).
 EcDoses calcEcDoses(float delta_ec, float k, float tank_L, float rA, float rB, float rC);
 
 /// Three pump doses in mL.

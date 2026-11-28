@@ -1,5 +1,34 @@
 # PlantOS Debug-Log Capture — Hetzner Server Setup Plan
 
+## Current state on the server (kelso, checked 2026-11-28)
+
+The plan below is the original from 2026-06. What actually runs in `/root/plantos-logging/`:
+
+```
+ESP32 ─MQTT/TLS─▶ mosquitto ─plantos/debug─▶ mqtt-debug-logger (capture.sh)
+                                                 │ appends to volume plantos_debug_logs/plantos-debug.log
+                       ┌─────────────────────────┴───────────────────────────┐
+             alloy (tails the file)                    systemd timer plantos-debug-archive (00:00 Berlin)
+                       │                                cuts the file into one file per day:
+             loki (1 year retention)                    Nextcloud luis/files/PlantOS-Logs/plantos-debug-<date>.log
+                       │                                gzip after 30 days, deleted after 180 days
+             grafana: dashboard "PlantOS Debug"
+             (hydromat.kelsocorner.de/d/plantos-debug)
+```
+
+- **Line format** in the file: `2026-11-28T18:45:14.944879677+0100 <ESPHome log line>` (Berlin time,
+  nanoseconds since 2026-11-28; before that, whole seconds). ANSI colour codes are kept in the file and
+  stripped by Alloy.
+- **Loki labels:** `job="plantos"`, `source` (`live` = Alloy, `archive` = one-off backfill of the
+  Nextcloud archive 2026-06-27..2026-11-28), `level` (`error|warn|info|config|debug|trace|unknown`),
+  `component` (the ESPHome log tag, e.g. `plantos_controller`, `actuator.safety`).
+- **Searching days later:** Grafana dashboard "PlantOS Debug" (pH/EC/water level above, events and
+  full log below on the same time axis, plus level/component/regex filters), or Explore with LogQL,
+  e.g. `{job="plantos", component="plantos_controller"} |= "State transition"`.
+- The **logrotate sidecar** from the plan was replaced by the systemd timer (2026-06-28).
+- The **firmware log level** decides what arrives (`plantOS.yaml` `packages: log_level`). Per-reading sensor
+  lines (pH, EC) are DEBUG and so are not sent in production builds; Influx has the values every 30 s.
+
 > **For the Claude Code instance running on the Hetzner server.** This is a
 > self-contained implementation plan; you do **not** have access to the PlantOS
 > firmware repo. Everything you need to know about the data feed is below.

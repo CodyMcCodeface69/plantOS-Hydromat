@@ -261,6 +261,11 @@ Left over from the overhaul (details in `plan/`). Not urgent; in rough order of 
 - [x] **Rename the "Feed" button** (found 2026-11-29): now "Fresh Fill with Nutrients" (MQTT
       `plantos/button/fresh_fill_with_nutrients/command`; nothing on kelso used the old topic). A full tank is now also
       shown in "Last Refusal" (`fresh fill: tank not empty`).
+- [ ] **pH line leaked / siphoned acid into the tank** (found 2026-11-29, Mutter): after the last pump run pH fell
+      ~0.009/min for 25 min with all pumps off (6.35 -> 5.64); with the outlet moved into a cup it stopped within a
+      minute (flat 5.60). Fix the line (check the pump head clamps, the acid bottle above the outlet), then redo the
+      mixing-time test: one dose, watch pH in Grafana until flat. That run decides whether 123 s (Mutter, no air pump)
+      is enough; the leak hid the real settle curve. Mutter has an air pump but "Function Air Pump" is OFF there.
 - [ ] **Night window comes from the calendar, not the "Night Mode Start/End Hour" numbers** (found 2026-11-29):
       `isNightModeHours()` uses the preset calendar's `light_on_time`/`light_off_time` (Haupt day 35: light 16:00-04:00, so
       night = 04:00-16:00; Mutter 10:00-16:00); the hour numbers are only a fallback that never applies, yet "Night mode ON (16:00-8:00)"

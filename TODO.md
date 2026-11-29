@@ -253,6 +253,11 @@ stop are in the code (always compiled in since Nov 2026).
 Left over from the overhaul (details in `plan/`). Not urgent; in rough order of value.
 
 - [ ] **First flash** of the overhaul firmware with `plan/TEST_ON_DEVICE.md` (checklist + rollback to `99a181e`)
+- [ ] **Calibrate all pump flow rates** at the end of the first-flash tests, after the tanks are refilled and the
+      lines primed: "Test X Pump (10s)", measure, set `pump_*_flow_rate_ml_s` in `plantOS.yaml`. Found 2026-11-29:
+      "Test pH Pump (2cl = 20mL)" ran the computed 8.51 s (2.35 mL/s, calibrated 2026-06-06) but gave ~11 mL twice
+      (test container, lines just moved). The firmware timing is right; the factor or the hydraulics are off.
+      The pH and EC doses depend on these rates directly.
 - [ ] Watch the new EC dosing over the first feedings (`EC K update` lines); K should settle inside 0.0005-0.01
 - [ ] Measure the preset placeholders in `plan/TO_MEASURE.md` (Mutter/Anzucht volumes, function sets, calendars)
 - [ ] Answer `plan/QUESTIONS.md` (Anzucht hardware, per-preset K-factors and auto switches, alerts that never come back)

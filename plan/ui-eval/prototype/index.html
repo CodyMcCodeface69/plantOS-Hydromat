@@ -72,6 +72,12 @@ main{max-width:1080px;margin:0 auto;padding:16px 16px calc(40px + env(safe-area-
   main{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start;
     grid-template-areas:"hero actions" "tank actions" "tiles tiles"}
   #hero{grid-area:hero} #tileTank{grid-area:tank} #actionsCard{grid-area:actions} main>.tiles{grid-area:tiles}
+  /* actions card as tall as status + water level; the mode buttons take the spare height,
+     so no hole opens when alerts or actuator chips make the left column grow */
+  #actionsCard{align-self:stretch;display:flex;flex-direction:column}
+  #actionsCard #actions{flex:2 1 auto;grid-auto-rows:1fr}
+  #actionsCard #modeSeg{flex:1 1 auto}
+  #actionsCard #modeSeg button{font-size:16px}
   main>.tiles{grid-template-columns:repeat(4,minmax(0,1fr))}
   .span2{grid-column:1 / -1}
 }

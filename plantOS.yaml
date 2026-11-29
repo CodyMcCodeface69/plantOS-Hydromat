@@ -243,6 +243,7 @@ web_server:
 # API for Home Assistant integration and external service calls
 # reboot_timeout: 0s disables the "no API client connected" reboot behavior
 # (web UI uses HTTP on port 80, not the ESPHome API)
+
 api:
   reboot_timeout: 0s
 
@@ -1213,6 +1214,8 @@ plantos_controller:
   ph_k_factor_number: ph_k_factor_slider  # EMA K-factor updates are published to this slider
 
   # Night Mode Configuration
+  # The night window comes only from these hours (the web UI numbers override them), never from
+  # the calendar's light window: the light may be on during night mode (since 2026-11-29).
   night_mode_enabled: true      # Night mode enabled by default (22:00–09:00)
   night_mode_start_hour: 22     # Hour when night mode starts (0-23, default: 22 = 10 PM)
   night_mode_end_hour: 9        # Hour when night mode ends (0-23, default: 9 = 9 AM)
@@ -1246,9 +1249,9 @@ plantos_controller:
       tank_volume_delta_liters: 27.4    # LOW -> HIGH | 57x37x13cm = 27.417L
       total_tank_volume_liters: 47.5    # EMPTY -> HIGH | 57x37x22.5cm = 47.498L
       functions: [nutrients, water_fill, drain, air_pump, grow_light]
-    mutter:                             # PLACEHOLDER volumes (plan/TO_MEASURE.md)
-      tank_volume_delta_liters: 10.0
-      total_tank_volume_liters: 15.0
+    mutter:                             # volumes measured 2026-11-29
+      tank_volume_delta_liters: 5.5
+      total_tank_volume_liters: 14.5
       functions: [nutrients, water_fill, drain]
     anzucht:                            # PLACEHOLDER volumes and functions (plan/TO_MEASURE.md)
       tank_volume_delta_liters: 5.0
@@ -1428,7 +1431,8 @@ calendar_manager:
   #   ph_min/ph_max:   pH target window
   #   dose_X_ml_per_L: nutrient dose per liter of tank volume (A = Grow, B = Micro, C = Bloom)
   #   light_on_time / light_off_time: "HH:MM" (quote it) or minutes since midnight;
-  #                    on == off means "no light window" (night mode uses its hour window)
+  #                    on == off means "light always on". Only the grow light uses it;
+  #                    night mode has its own hour window ("Night Mode Start/End Hour")
   #   ec_target / ec_tolerance: mS/cm; ec_target 0 = EC feeding off
   calendars:
     # PLACEHOLDER (plan/TO_MEASURE.md): propagation, based on Haupt's first days.
@@ -1462,7 +1466,7 @@ calendar_manager:
 
     # PLACEHOLDER (plan/TO_MEASURE.md): mother plant, one endless vegetative phase,
     # based on Haupt days 24-28 with a moderate EC and 18 h light. Mutter has no grow
-    # light; the light window still defines "night" for night mode.
+    # light, so the light window is unused there.
     mutter:
       phases:
         - from_day: 1

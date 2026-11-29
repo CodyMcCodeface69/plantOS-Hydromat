@@ -18,9 +18,9 @@ namespace plantos_controller {
 // ============================================================================
 
 bool PlantOSController::isNightModeHours() const {
-    // Check if we're currently within night mode hours.
-    // Priority: CalendarManager light schedule (if available) → YAML config fallback.
-
+    // Night window = the "Night Mode Start/End Hour" numbers only. It is independent of the calendar's
+    // grow-light window on purpose (until 2026-11-29 the light window decided it): the owner may run
+    // the light at night and still want the actuators quiet.
     if (!time_source_) {
         ESP_LOGD(TAG, "Night mode: no time source");
         return false;
@@ -32,23 +32,8 @@ bool PlantOSController::isNightModeHours() const {
         return false;
     }
 
-    // Phase 6: Use CalendarManager light schedule if available (minute resolution)
-    if (calendar_manager_) {
-        auto schedule = calendar_manager_->get_today_schedule();
-        // light_on_time / light_off_time are minutes from midnight (e.g., 360 = 06:00)
-        // Night = light is OFF = outside light_on…light_off window
-        if (schedule.light_on_time != schedule.light_off_time) {
-            int current_minutes = now.hour * 60 + now.minute;
-            bool light_is_on = schedule_math::lightShouldBeOn(current_minutes, schedule.light_on_time,
-                                                              schedule.light_off_time);
-            return !light_is_on;  // Night = light off
-        }
-    }
-
-    // Fallback: YAML-configured hour-based night window
-    // (start > end spans midnight, e.g. 22:00–08:00; otherwise same-day range, e.g. 01:00–06:00)
-    uint8_t current_hour = now.hour;
-    return schedule_math::hourInNightWindow(current_hour, night_mode_start_hour_, night_mode_end_hour_);
+    // start > end spans midnight (e.g. 22:00-08:00); otherwise a same-day range (e.g. 01:00-06:00)
+    return schedule_math::hourInNightWindow(now.hour, night_mode_start_hour_, night_mode_end_hour_);
 }
 
 int32_t PlantOSController::getLocalDateOrdinal() {

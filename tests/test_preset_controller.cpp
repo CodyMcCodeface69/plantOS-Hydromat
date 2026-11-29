@@ -281,8 +281,10 @@ TEST(preset_light, grow_light_never_commanded_without_the_function) {
   f.ctrl.controlGrowLight();
   CHECK_EQ(f.hal.count("pump", "GrowLight", true), 0);
   CHECK_EQ(f.hal.count("pump", "GrowLight", false), 0);
-  // The calendar's light window still defines night for night mode
+  // Night mode does not depend on the light window
   f.set_time(2026, 11, 14, 12, 0);
+  CHECK(!f.ctrl.isNightModeHours());
+  f.set_time(2026, 11, 14, 23, 0);
   CHECK(f.ctrl.isNightModeHours());
 }
 

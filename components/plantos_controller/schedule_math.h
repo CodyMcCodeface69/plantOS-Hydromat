@@ -10,10 +10,10 @@ namespace schedule_math {
 
 /// Grow-light window, all values in minutes since local midnight.
 /// on < off: lit in [on, off). Otherwise the window wraps midnight: lit in [on, 24h) and [0, off).
-/// on == off therefore means "always on" (isNightModeHours() excludes that case before calling).
+/// on == off therefore means "always on".
 bool lightShouldBeOn(uint16_t now_min, uint16_t on_min, uint16_t off_min);
 
-/// Hour-based night window from the YAML fallback: start > end wraps midnight, otherwise
+/// Hour-based night window ("Night Mode Start/End Hour"): start > end wraps midnight, otherwise
 /// [start, end) within one day (start == end is never night).
 bool hourInNightWindow(uint8_t hour, uint8_t start_hour, uint8_t end_hour);
 

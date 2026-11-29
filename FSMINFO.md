@@ -637,6 +637,8 @@ Sent to pH sensor before all critical readings:
 ## 8. Night Mode Protection
 **NIGHT State** prevents all operations during configured night hours:
 - **Configuration**: Enable/disable via web UI, set start/end hours (0-23)
+- **Window source**: only the start/end hours (`isNightModeHours()`, `scheduling.cpp`). The calendar's grow-light window
+  does not affect it (it did until 2026-11-29): the light may be on during NIGHT, e.g. summer nights
 - **Automatic Transition**: IDLE ↔ NIGHT based on current time and configuration
 - **Blocked Operations**: pH correction, feeding, water filling/emptying, reservoir change
 - **LED Indicator**: Dim breathing green (5-30% brightness vs. 10-100% in IDLE)
@@ -718,7 +720,7 @@ Automatic triggers use the same table, silently (no refusal entry):
 | Auto-fill (level LOW) | needs Water Fill |
 | Auto reservoir change (weekly) | needs Drain + Water Fill + Nutrients |
 | Post-fill EC check (EC_PROCESSING) | without Nutrients: skipped, the chain goes on to the pH correction (`transitionAfterEcSkipped()`) |
-| Grow light schedule (`controlGrowLight`) | without Grow Light the light is never commanded. The calendar's light window still defines "night" for night mode |
+| Grow light schedule (`controlGrowLight`) | without Grow Light the light is never commanded. Night mode does not use the light window |
 | Air pump "normal mode" re-activation (HAL Shelly poll), WiFi-connect activation | without Air Pump nothing is sent |
 
 Second line of defense: the controller pushes the mask into the ActuatorSafetyGate

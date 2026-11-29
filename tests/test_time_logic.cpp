@@ -62,53 +62,19 @@ TEST(night_mode, enabled_flag_is_not_evaluated_here) {
   CHECK(night_at(f, 23, 0));
 }
 
-TEST(night_mode, calendar_light_schedule_overrides_hour_window) {
-  // Production day 1: light ON 16:00, OFF 08:00 (lit across midnight).
-  // "Night" = light off = 08:00 .. 15:59, and the 22..9 hour window is ignored.
+TEST(night_mode, calendar_light_window_does_not_change_night) {
+  // Production day 1: light ON 16:00, OFF 08:00. Night stays the 22..9 hour window,
+  // including hours when the light is on (summer: light at night, actuators quiet).
   ControllerFixture f;
-  CHECK(!night_at(f, 7, 59));
-  CHECK(night_at(f, 8, 0));
-  CHECK(night_at(f, 12, 0));
-  CHECK(night_at(f, 15, 59));
-  CHECK(!night_at(f, 16, 0));
-  CHECK(!night_at(f, 23, 0));  // inside 22..9, but the light is on
-  CHECK(!night_at(f, 3, 0));
-}
-
-TEST(night_mode, calendar_schedule_of_the_calendar_day_counter_is_used) {
-  ControllerFixture f;
-  f.cal.set_current_day(60);  // light ON 16:00, OFF 04:00 -> dark 04:00 .. 15:59
-  CHECK(!night_at(f, 3, 59));
-  CHECK(night_at(f, 4, 0));
-  CHECK(night_at(f, 7, 0));  // on day 1 the light would still be on
-  CHECK(!night_at(f, 16, 0));
-}
-
-TEST(night_mode, calendar_day_schedule_not_wrapping) {
-  ControllerFixture f(false);
-  auto p = test_phase();
-  p.light_on_min = 360;   // 06:00
-  p.light_off_min = 1320; // 22:00
-  OnePhaseCalendars cals(p);
-  CalendarFixture c(cals.defs);
-  f.ctrl.setCalendarManager(&c.cal);
-  CHECK(night_at(f, 5, 59));
-  CHECK(!night_at(f, 6, 0));
   CHECK(!night_at(f, 21, 59));
-  CHECK(night_at(f, 22, 0));
-  CHECK(night_at(f, 0, 0));
-}
-
-TEST(night_mode, equal_light_times_fall_back_to_hour_window) {
-  ControllerFixture f(false);
-  auto p = test_phase();
-  p.light_on_min = 600;
-  p.light_off_min = 600;
-  OnePhaseCalendars cals(p);
-  CalendarFixture c(cals.defs);
-  f.ctrl.setCalendarManager(&c.cal);
-  CHECK(night_at(f, 23, 0));
+  CHECK(night_at(f, 22, 0));   // light on, still night
+  CHECK(night_at(f, 3, 0));
+  CHECK(night_at(f, 8, 59));
+  CHECK(!night_at(f, 9, 0));
+  CHECK(!night_at(f, 12, 0));  // light off, not night
+  f.cal.set_current_day(60);   // light ON 16:00, OFF 04:00
   CHECK(!night_at(f, 12, 0));
+  CHECK(night_at(f, 23, 0));
 }
 
 // ---------------------------------------------------------------------------
@@ -215,7 +181,7 @@ TEST(auto_feed, water_level_pattern_must_be_empty_only) {
 TEST(auto_feed, blocked_during_night_hours_unless_night_mode_disabled) {
   ControllerFixture f;
   arm_auto_feed(f);
-  f.set_time(2026, 11, 14, 12, 0);  // day 1: light off 08:00-16:00 = night
+  f.set_time(2026, 11, 14, 23, 0);  // night window 22-9
   CHECK(!f.ctrl.shouldTriggerAutoFeeding());
   f.ctrl.setNightModeConfig(false, 22, 9);
   CHECK(f.ctrl.shouldTriggerAutoFeeding());
@@ -224,6 +190,7 @@ TEST(auto_feed, blocked_during_night_hours_unless_night_mode_disabled) {
 TEST(auto_feed, once_per_local_day) {
   ControllerFixture f;
   arm_auto_feed(f);
+  f.ctrl.setNightModeConfig(false, 22, 9);  // midnight lies in the night window
   f.ctrl.markAutoFeedDay(f.ctrl.getLocalDateOrdinal());  // what handleIdle stores
   CHECK_EQ(f.ctrl.last_auto_feed_day_, 20771);
   CHECK(!f.ctrl.shouldTriggerAutoFeeding());
@@ -376,7 +343,7 @@ TEST(auto_reservoir, each_condition_blocks) {
   {
     ControllerFixture f;
     arm_auto_reservoir(f);
-    f.set_time(2026, 11, 14, 12, 0);  // light off = night
+    f.set_time(2026, 11, 14, 23, 0);  // night window 22-9
     CHECK(!f.ctrl.shouldTriggerAutoReservoirChange());
     f.ctrl.setNightModeConfig(false, 22, 9);
     CHECK(f.ctrl.shouldTriggerAutoReservoirChange());
@@ -512,7 +479,7 @@ TEST(idle_night, enters_night_state_in_night_hours) {
   quiet_idle(f);
   f.ctrl.auto_ph_correction_enabled_ = false;
   f.ctrl.setNightModeConfig(true, 22, 9);
-  f.set_time(2026, 11, 14, 12, 0);  // day 1 light is off 08:00-16:00
+  f.set_time(2026, 11, 14, 23, 0);
   f.ctrl.handleIdle();
   CHECK_EQ(f.ctrl.getCurrentState(), ControllerState::NIGHT);
 }

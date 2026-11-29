@@ -9,7 +9,7 @@ TEST(idle_psm_hold, pause_or_shutdown_in_psm_leaves_idle_and_night_every_5_s) {
   for (ControllerState from : {ControllerState::IDLE, ControllerState::NIGHT}) {
     for (const char *ev : {"STATE_PAUSE", "STATE_SHUTDOWN"}) {
       ControllerFixture f;
-      f.set_time(2026, 11, 14, from == ControllerState::NIGHT ? 12 : 18, 0);  // day 1: 08-16 dark
+      f.set_time(2026, 11, 14, from == ControllerState::NIGHT ? 23 : 18, 0);  // night window 22-9
       f.ctrl.auto_ph_correction_enabled_ = false;
       f.ctrl.auto_feeding_enabled_ = false;
       host::set_millis(4000);

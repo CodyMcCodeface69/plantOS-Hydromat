@@ -142,6 +142,7 @@ Components used in `plantOS.yaml`:
 | `plantos_hal` (~2.0k) | Shelly HTTP runs in a FreeRTOS worker task (`shellyTaskLoop`, `esp_http_client`, 2 s timeout, poll every 30 s). Main thread ↔ task only via two queues; results are applied in `ESPHomeHAL::loop()`. The runtime switch "Shelly Integration" (`setShellyEnabled`) turns it off. |
 | `actuator_safety_gate` (~1.6k) | Max durations, air pump cycling, per-preset actuator block. |
 | `ezo_ph_uart`, `sensor_filter`, `tds_sensor` | sensors. `ezo_ph_uart`: the periodic read (T, then R every 5 s) is non-blocking (`poll_line_()`); operator commands (calibration, status query) still block, see the map at the top of `ezo_ph_uart.cpp`. |
+| `device_page` | Serves `ui/app.html` (the custom Shelly-style page, gzipped into flash at build time) at `/app`, next to the ESPHome page at `/`. It finds entities by `name:`: renaming an entity breaks the matching control there (fix the `ENTITIES` table at the top of the page script). |
 | `calendar_manager` | Phase tables per preset (`calendars: anzucht / mutter / haupt`, each a list of phases from `from_day`; the last phase holds forever). Validated and turned into `const` tables at build time by `phase_tables.py`. Day and sync date are kept per calendar in NVS (`calendar_slot_0..2`). Doses in mL/L, EC in mS/cm in YAML and µS/cm in C++. |
 | `persistent_state_manager`, `wdt_manager`, `i2c_scanner`, `alert_service` | support services |
 

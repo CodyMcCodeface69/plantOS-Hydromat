@@ -559,9 +559,11 @@ function confirmDlg(title, body, okLabel){
 }
 
 /* ---------- connection ---------- */
+// Served by the device itself at /app: talk to the same origin and never fall back to mock data.
+const SERVED = /^https?:$/.test(location.protocol) && /^\/app\/?$/.test(location.pathname);
 const cfg = {
-  addr: ls.get('addr', DEFAULT_ADDR),
-  mock: /[?&]mock\b/.test(location.search) || ls.get('mode', '') === 'mock',
+  addr: SERVED ? location.origin : ls.get('addr', DEFAULT_ADDR),
+  mock: /[?&]mock\b/.test(location.search) || (!SERVED && ls.get('mode', '') === 'mock'),
 };
 (function(){ const m = /[?&]device=([^&]+)/.exec(location.search); if (m) { cfg.addr = decodeURIComponent(m[1]); cfg.mock = false; } })();
 let conn = 'connecting', es = null, lastEvent = 0, everLive = false, fallbackTimer = 0, retryTimer = 0, mockReason = '';
@@ -610,6 +612,10 @@ function connect(){
   es.addEventListener('log', ev => { lastEvent = Date.now(); addLog(ev.data); });
 }
 function fallbackToMock(reason){
+  if (SERVED) {                                  // the page came from the device: keep retrying it
+    teardown(); setConn('connecting'); retryTimer = setTimeout(connect, 4000);
+    toast(reason + ' Retrying.', true); return;
+  }
   teardown(); resetData(); mockReason = reason; setConn('mock'); mock.start();
   toast(reason + ' Showing mock data.');
 }

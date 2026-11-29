@@ -1,10 +1,12 @@
 # UI evaluation (workstream 4)
 
 - `ASSESSMENT.md`: the three options with flash, CORS, security and maintenance facts, and the recommendation.
-- `prototype/index.html`: the proposed device page. One file, no build step, no network dependencies.
+- The page itself moved to `ui/app.html` on 2026-11-29 (owner decision: it runs). The `device_page` component
+  serves it from flash at `http://192.168.0.201/app`; the ESPHome page at `/` stays. One file, no build step.
 
 Open the prototype:
-- **Mock (now):** open the file in a browser or add `?mock`. An unreachable device also ends in mock after 5 s.
+- **From the device:** `http://192.168.0.201/app`. It uses the same origin and never falls back to mock data.
+- **Mock:** open the file in a browser or add `?mock`. An unreachable device also ends in mock after 5 s.
 - **Against the device (in the LAN):** open the file from disk or over plain HTTP, tap the connection pill and
   enter the address (default `http://192.168.0.201`, stored in the browser). Not from an HTTPS page (mixed content).
 

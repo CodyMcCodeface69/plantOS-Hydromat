@@ -244,6 +244,13 @@ web_server:
 # reboot_timeout: 0s disables the "no API client connected" reboot behavior
 # (web UI uses HTTP on port 80, not the ESPHome API)
 
+# Custom device page (ui/app.html) at http://<device>/app, next to the ESPHome page at /.
+# Gzipped into flash at build time (~21 kB). It finds entities by their `name:`: renaming an
+# entity in this file breaks the matching control on that page (entity table at the top of the script).
+device_page:
+  path: ui/app.html
+  url: /app
+
 api:
   reboot_timeout: 0s
 
@@ -298,7 +305,7 @@ external_components:
     components: [sensor_filter, ezo_ph_uart,
                  actuator_safety_gate, calendar_manager, persistent_state_manager,
                  i2c_scanner, wdt_manager, plantos_hal,
-                 plantos_controller, tds_sensor, alert_service]
+                 plantos_controller, tds_sensor, alert_service, device_page]
   # ADC fix for ESP32-C6 (oneshot API - built-in ADC doesn't compile on C6)
   # Ref: https://github.com/esphome/issues/issues/5363
   - source:

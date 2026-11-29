@@ -24,7 +24,7 @@ Watch the `task run` log. Checks in order of appearance:
 
 - [ ] No boot loop, no `abort()` / `Guru Meditation`.
 - [ ] Only `[I]` / `[W]` / `[E]` lines (production log level INFO).
-- [ ] `Max duration set: ...` for all actuators, `Cycling periods set for AirPump`, `setPumpPwm(...)` for the 4 pumps.
+- [ ] `Max duration set: ...` for all actuators, `Cycling periods set for AirPump`. (`setPumpPwm(...)` never shows: `plantos_hal: WARN`; the pump-test line `... at N% PWM` shows the PWM instead.)
 - [ ] `Migrated old calendar state into Haupt: day N, ...` once, then `Active Haupt day N (...)` with **the day from
       before the flash**.
 - [ ] `Preset Haupt: tank 27.4 L ... / 47.5 L ..., functions Nutrients + Water Fill + Drain + Air Pump + Grow Light`.
@@ -88,7 +88,7 @@ Do these when you are at the device. They are ordered from harmless to disruptiv
 | Web UI actions | All button / switch / number lambdas are one call into the controller (`operator_api.cpp` and the existing start*/set* methods); the per-lambda log banners are gone (the method logs one line). Manual actuator switches go through `commandActuator()` (same gate command). Text sensors Uptime, TDS, Tank Volume, Current Time, Current Grow Day come from controller getters (same text, host-tested). Night mode changes now log `Night mode ON (22:00-8:00)`; changing "Mother Mix Volume" or the air pump periods no longer logs. "WiFi Scan" (blocks the loop) moved to the debug package, and with it `includes/wifi_scan.h` | `ccaa4e2` | Every button once in the web UI; each logs at most one controller line, and the action happens as before (Feed / Fill / Empty refused in NIGHT with `Cannot start ...`). Uptime, Current Time, TDS, Tank Volume and Grow Day text look as before; "Calendar Day +1/-1" changes the day text at once. Toggle the Grow Pump switch: pump on/off | A button without effect, a text sensor showing an empty string, or a pump switch that no longer switches |
 | Actuator tests | "Test pH/Grow/Micro/Bloom Pump (10s)" and "(2cl = 20mL)" called the HAL directly (bypassing the safety gate, so Emergency Stop could not stop them). They now run Controller -> SafetyGate -> HAL with a timer in the controller loop (`startPumpTest` / `startPumpDoseTest`); "Test Magnetic Valve (3s)" too. A second press while a test runs is refused (`Test X already running`), the gate refuses a test for a pump it already has ON, and Emergency Stop / any `turnOffAllPumps()` ends a running test | `ccaa4e2` | Press "Test Grow Pump (10s)": log `Pump test NutrientPumpA: 10 s at 100% PWM ...`, `Test NutrientPumpA ON for 10.00 s`, the pump runs ~10 s, `Test NutrientPumpA OFF after 10.00 s`. Press "Test pH Pump (2cl = 20mL)" and measure ~20 mL. Start a 10 s test and press Emergency Stop: the pump stops at once | Pump does not start (look for `REJECTED: <pump>` from `actuator.safety`), runs longer than the time, or keeps running after Emergency Stop |
 | Air pump | Turning cycling off goes through the safety gate, so the tracked state updates at once | `59262c5` | Cycling switch on, then off: AirPump shows ON at once, one `AirPump sequence stop` log | AirPump shows OFF until the next Shelly poll, or a second HTTP command |
-| Start guards | One `canStart()` check for all ten start actions | `0550f68` | In NIGHT press Feed; with Shelly disabled press Empty Tank | The operation starts, or no `Cannot start ...` warning |
+| Start guards | One `canStart()` check for all ten start actions | `0550f68` | In NIGHT press Feed; with Shelly disabled press Empty Tank. NIGHT comes from the calendar's light times (Haupt day 35: night 04:00-16:00), not from "Night Mode Start Hour": test it inside that window | The operation starts, or no `Cannot start ...` warning |
 
 ### Water fill and drain
 
@@ -127,6 +127,24 @@ Do these when you are at the device. They are ordered from harmless to disruptiv
 | PSM recovery | Event names are shared constants: a crash during fill / drain / feed / reservoir change is now recognised (recovery compared `WATER_FILLING` / `WATER_EMPTYING`, never logged). Recovery runs once at the end of INIT (3 s; was only within 100 ms of boot, usually missed): WaterValve and/or WastewaterPump forced OFF, PSM cleared, alert "Operation interrupted"; the drain OFF is repeated once when the Shelly answers. SHUTDOWN/PAUSE are restored from INIT with the "State restored" alert (before: by the IDLE hold check ~5 s later) | `652266c` | Start "Empty Tank", pull the ESP power while the drain pump runs, power on: log `Recovery: WATER_EMPTY interrupted (age N s), WastewaterPump OFF, PSM cleared`, alert `Operation interrupted`, then `Recovery: WastewaterPump OFF repeated (Shelly reachable)`; the Shelly socket 2 is OFF within ~30 s of WiFi. Same with "Fill Tank" (`WaterValve OFF`). Press Pause, reboot: boot log `Recovery: STATE_PAUSE in PSM`, alert `State restored: PAUSE`, state PAUSE | Drain pump keeps running after the reboot until the 1800 s gate limit, no `Recovery:` line, or a state other than PAUSE after the reboot in PAUSE |
 | pH probe: unplugged | Probe / EZO circuit silent: each read times out after 1 s without blocking; after 6 failed reads the sensor is marked not ready (as before) | `4caad97` | Pull the EZO UART plug for ~40 s in IDLE: `Failed to read pH value from UART` WARN every 5 s, then `Too many consecutive errors`, web UI stays responsive; no reboot. (Recovery needs a reboot, as before) | Web UI freezes, task watchdog reset, or no error after 40 s |
 | Error handling | Enhanced error handling is always compiled in (YAML already had it on); retry bookkeeping and unread sensor tiers removed; alert context text now reads `State <name>` | `e8d7783`, `fba85c4` | Pull the pH probe plug for a minute during IDLE | No alert, or a reboot |
+
+### Results of the first flash (2026-11-29, `5d12c23` / `cb96b3a`)
+
+- Pump tests (all four), double-press refusal, Emergency Stop during a test, PWM 50 %: pass.
+- "Test pH Pump (2cl = 20mL)" ran the computed 8.51 s but gave ~11 mL twice: flow rates to be calibrated (TODO.md).
+- Fill -> Emergency Stop -> Idle -> Fill: the valve opens again, HIGH reached after 13 s, valve closed: pass.
+  Fill in SHUTDOWN refused (`busy`). All three level sensors ON at HIGH.
+- Calendar Day +1/-1, preset capability refusal (Mutter without Drain), preset survives a reboot, Mutter -> Haupt
+  back on day 35: pass. Found: the "Preset" select showed "Anzucht" until its first poll after boot; fixed in
+  `cb96b3a` (on_boot refresh), verified ("Haupt" 6 s after boot).
+- PAUSE survives a reboot: pass. "State restored: PAUSE" goes only to the log backend of `alert_service` and is
+  logged before MQTT is up, so it is not visible over OTA.
+- Empty Tank refused with Shelly disabled: pass. Feed in NIGHT: not tested (outside the calendar night window).
+- Shelly: integration ON starts the air pump at once, cycling ON/OFF sends no second HTTP command: pass. The light
+  stays off because "Grow Light Schedule" is OFF (Shelly scripts own the light).
+- Not done: pH calibration, the disruptive section.
+- Open: unexplained resets after the flash (8 between 12:09 and 14:09, one `Panic (exception)` at 14:48). Since
+  `5d12c23` "Reset Reason" and "Last Crash" (System group) record the cause; none since.
 
 ## 5. Stop and roll back
 

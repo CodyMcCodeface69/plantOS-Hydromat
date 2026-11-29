@@ -26,6 +26,8 @@ ESP32 ─MQTT/TLS─▶ mosquitto ─plantos/debug─▶ mqtt-debug-logger (capt
   full log below on the same time axis, plus level/component/regex filters), or Explore with LogQL,
   e.g. `{job="plantos", component="plantos_controller"} |= "State transition"`.
 - The **logrotate sidecar** from the plan was replaced by the systemd timer (2026-06-28).
+- **Telegram alerts** (`plantos-alerts`, 2026-11-29) also read `plantos/debug` and parse a few log texts; see the
+  contract at the top of `TELEGRAM_ALERTS_PLAN.md` before changing `ALERT:`, `[RESOLVED]` or the state-change line.
 - The **firmware log level** decides what arrives (`plantOS.yaml` `packages: log_level`). Per-reading sensor
   lines (pH, EC) are DEBUG and so are not sent in production builds; Influx has the values every 30 s.
 

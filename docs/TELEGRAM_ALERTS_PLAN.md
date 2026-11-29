@@ -1,7 +1,14 @@
 # Telegram alerts: plan
 
-Status: **plan, nothing built** (2026-11-29). Source: `TODO.md` "Telegram alert backend
-(`alert_service` has only the log backend)".
+Status (2026-11-29): **phase A and C running on kelso**, phase B open (decisions below). Source: `TODO.md`
+"Telegram alert backend (`alert_service` has only the log backend)". Operating notes for the server live in
+kelso's `/root/CLAUDE.md` ("Hydromat: Alerts und Fehlersuche im Chat"), code in `/root/plantos-logging/alerts/`
+(kelso-server repo).
+
+**Interface contract (do not change these log texts without updating `alerts/rules.py` on kelso):**
+`ALERT: <TYPE> - <reason>`, `[RESOLVED] <TYPE>`, `State <A> -> <B>` (and the old `State transition: A → B`),
+`ESPHome version`, `System rebooted`; the `plantos/vitals` keys `ph`, `ec`, `water_temp`, `water_empty`
+(true = water at the sensor), `preset`; ESPHome's `plantos/status` online/offline.
 
 Goal: problems with the tank reach Luis's phone within minutes, without false alarms that teach
 him to ignore them. Delivered through the **existing Telegram bot on kelso** (the
@@ -118,6 +125,13 @@ tap away. Context values come from the latest vitals (and, after phase B, from t
 
 One alert path in the firmware, as MQTT events. Fits in the next flash; host-testable.
 
+**Decided 2026-11-29 (Luis):** no alert stays silent. The status logger is no longer the centre (the
+dashboards replaced the status report for looking at the system), so alerts are built properly as
+events in `AlertService` instead of being bolted onto `CentralStatusLogger`: `AlertService` becomes the
+single place that knows the active alerts (raise / resolve, level table, rate limit, MQTT backend);
+the alert book in `CentralStatusLogger` and the "Alert State" text read from it or are removed.
+Every `updateAlertStatus` / `updateAlertWithContext` call site moves to `AlertService`.
+
 1. **`MqttAlertBackend`** in `alert_service`: `sendAlert()` stores the event in a small ring buffer
    (8 entries); `loop()` publishes it with `mqtt.publish` (QoS 1, not retained) when MQTT is
    connected, so alerts raised during a WiFi drop go out after reconnect. No publish from callbacks
@@ -142,7 +156,12 @@ One alert path in the firmware, as MQTT events. Fits in the next flash; host-tes
 
 Flash +~2 KB expected. No FSM change (`FSMINFO.md` untouched).
 
-## 5. Phase C: replies through the bridge (optional)
+## 5. Phase C: replies through the bridge (done 2026-11-29)
+
+Built: kelso `/root/CLAUDE.md` section "Hydromat: Alerts und Fehlersuche im Chat" (tools, log lines, debugging
+recipes incl. the 2026-11-28 overcorrection), `alerts/hydroq.py` (read-only Loki/Influx queries in Berlin time),
+`alertctl.py mute|unmute|status|summary|test`, morning update block "🪴 Hydromat" from `alertctl.py summary`.
+Original plan:
 
 - A section "PlantOS" in `/root/telegram-bridge/system-prompt.txt`: where vitals (Influx, read-only
   Flux query via `docker exec`) and logs (Loki on `127.0.0.1:3100`) are, so "what's going on?" as

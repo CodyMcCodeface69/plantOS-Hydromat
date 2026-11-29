@@ -25,6 +25,13 @@ packages:
 
 esphome:
   name: plantos
+  # The "Preset" template select has no state until its first poll (0-30 s after boot, then every
+  # 60 s); until then the web UI shows its first option "Anzucht". Publish every preset-dependent
+  # entity once after all setup() calls (the controller loads the preset in setup()).
+  on_boot:
+    priority: -100
+    then:
+      - script.execute: refresh_preset_ui
 
 esp32:
   board: esp32-c6-devkitc-1

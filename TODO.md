@@ -262,10 +262,10 @@ Left over from the overhaul (details in `plan/`). Not urgent; in rough order of 
       nutrients, while "Add Nutrients" is what "feed" sounds like. Pick a name like "Fresh Fill + Nutrients";
       the MQTT topic `plantos/button/feed/command` changes with it (check Grafana / desk display).
 - [ ] **Night window comes from the calendar, not the "Night Mode Start/End Hour" numbers** (found 2026-11-29):
-      `isNightModeHours()` uses the preset calendar's `light_on_time`/`light_off_time` (Haupt: light 16:00-08:00, so
-      night = 08:00-16:00); the hour numbers are only a fallback that never applies, yet "Night mode ON (16:00-8:00)"
+      `isNightModeHours()` uses the preset calendar's `light_on_time`/`light_off_time` (Haupt day 35: light 16:00-04:00, so
+      night = 04:00-16:00; Mutter 10:00-16:00); the hour numbers are only a fallback that never applies, yet "Night mode ON (16:00-8:00)"
       logs them. Behaviour is unchanged from `99a181e`. Remove the numbers or log the real window. The NIGHT start
-      guard ("Feed" in NIGHT) still needs a device check between 08:00 and 16:00.
+      guard ("Feed" in NIGHT) still needs a device check between 04:00 and 16:00 (Haupt).
 - [ ] Watch the new EC dosing over the first feedings (`EC K update` lines); K should settle inside 0.0005-0.01
 - [ ] Measure the preset placeholders in `plan/TO_MEASURE.md` (Mutter/Anzucht volumes, function sets, calendars)
 - [ ] Answer `plan/QUESTIONS.md` (Anzucht hardware, per-preset K-factors and auto switches, alerts that never come back)

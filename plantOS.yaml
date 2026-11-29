@@ -688,7 +688,7 @@ text_sensor:
   # Why the chip last restarted (power on, software reset, task watchdog, panic, brownout ...).
   # The boot log with the reset reason only reaches USB (before WiFi/MQTT are up); over
   # OTA/MQTT this sensor is the only way to tell them apart. Also on MQTT
-  # plantos/text_sensor/reset_reason/state. (ESPHome's debug component only publishes it
+  # plantos/sensor/reset_reason/state. (ESPHome's debug component only publishes it
   # at DEBUG log level, so it is a template.)
   - platform: template
     name: "Reset Reason"

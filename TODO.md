@@ -220,8 +220,8 @@ stop are in the code (always compiled in since Nov 2026).
   (a daily auto-restart is not in the YAML)
 
 **Ideas from docs that were deleted or archived on 2026-11-14** (not from the old TODO list)
-- [ ] Raise the pump PWM frequency from 1000 Hz to 25 kHz against audible MOSFET squeal
-      (the rest of the PWM slider plan is implemented)
+- [x] ~~Raise the pump PWM frequency to 25 kHz against MOSFET squeal~~: squeal gone since the PWM sliders stay at 100 %
+      (owner, 2026-11-29)
 - [ ] Vacation mode: reduced doses, more retries, repeated alerts, daily report (`docs/archive/Steuerungslogik.md` §2.5)
 - [ ] Telegram alert backend (`alert_service` has only the log backend)
 - [ ] Manual confirmation of grow-phase changes (`docs/archive/Steuerungslogik.md` §7)
@@ -252,7 +252,7 @@ stop are in the code (always compiled in since Nov 2026).
 
 Left over from the overhaul (details in `plan/`). Not urgent; in rough order of value.
 
-- [ ] **First flash** of the overhaul firmware with `plan/TEST_ON_DEVICE.md` (checklist + rollback to `99a181e`)
+- [x] **First flash** of the overhaul firmware with `plan/TEST_ON_DEVICE.md` (checklist + rollback to `99a181e`)
 - [ ] **Calibrate all pump flow rates** at the end of the first-flash tests, after the tanks are refilled and the
       lines primed: "Test X Pump (10s)", measure, set `pump_*_flow_rate_ml_s` in `plantOS.yaml`. Found 2026-11-29:
       "Test pH Pump (2cl = 20mL)" ran the computed 8.51 s (2.35 mL/s, calibrated 2026-06-06) but gave ~11 mL twice
@@ -261,21 +261,22 @@ Left over from the overhaul (details in `plan/`). Not urgent; in rough order of 
 - [x] **Rename the "Feed" button** (found 2026-11-29): now "Fresh Fill with Nutrients" (MQTT
       `plantos/button/fresh_fill_with_nutrients/command`; nothing on kelso used the old topic). A full tank is now also
       shown in "Last Refusal" (`fresh fill: tank not empty`).
-- [ ] **pH line leaked / siphoned acid into the tank** (found 2026-11-29, Mutter): after the last pump run pH fell
+- [ ] **pH line leaked / siphoned acid into the tank** (found 2026-11-29, Mutter; new line ordered 2026-11-29, arrives
+      in 1-2 weeks, then this test and the pump flow calibration above): after the last pump run pH fell
       ~0.009/min for 25 min with all pumps off (6.35 -> 5.64); with the outlet moved into a cup it stopped within a
       minute (flat 5.60). Fix the line (check the pump head clamps, the acid bottle above the outlet), then redo the
       mixing-time test: one dose, watch pH in Grafana until flat. That run decides whether 123 s (Mutter, no air pump)
       is enough; the leak hid the real settle curve. Mutter has an air pump but "Function Air Pump" is OFF there.
-- [ ] **Night window comes from the calendar, not the "Night Mode Start/End Hour" numbers** (found 2026-11-29):
-      `isNightModeHours()` uses the preset calendar's `light_on_time`/`light_off_time` (Haupt day 35: light 16:00-04:00, so
-      night = 04:00-16:00; Mutter 10:00-16:00); the hour numbers are only a fallback that never applies, yet "Night mode ON (16:00-8:00)"
-      logs them. Behaviour is unchanged from `99a181e`. Remove the numbers or log the real window. The NIGHT start
-      guard ("Fresh Fill with Nutrients" in NIGHT) still needs a device check between 04:00 and 16:00 (Haupt).
+- [x] **Night window independent of the light window** (done 2026-11-29): night = "Night Mode Start/End Hour" only,
+      the calendar's light times only drive the grow light (light may be on during night mode). Needs a flash; then
+      check NIGHT at the configured hours and the start guard ("Fresh Fill with Nutrients" in NIGHT).
 - [ ] Watch the new EC dosing over the first feedings (`EC K update` lines); K should settle inside 0.0005-0.01
-- [ ] Measure the preset placeholders in `plan/TO_MEASURE.md` (Mutter/Anzucht volumes, function sets, calendars)
+- [ ] Measure the preset placeholders in `plan/TO_MEASURE.md` (Mutter volumes done 2026-11-29: 5.5 / 14.5 L; Anzucht
+      volumes, function sets, calendars open)
 - [ ] Answer `plan/QUESTIONS.md` (Anzucht hardware, per-preset K-factors and auto switches, alerts that never come back)
 - [ ] Security: OTA password, API encryption, web auth (postponed on 2026-11-28)
-- [ ] Custom web UI: decide on the prototype in `plan/ui-eval/` (serve at `/app` or not)
+- [x] Custom web UI: decided 2026-11-29, it runs. `ui/app.html` served at `/app` by `device_page` (needs a flash; then
+      compare every value with the ESPHome page)
 - [ ] 8 MB partition table (`partitions_8mb.csv`, needs one USB flash) only when the 4 MB app slot gets tight (76 % now)
 - [ ] Remaining blocking `delay()` in the EZO operator command paths (calibration, status query)
 - [ ] Soft-start ramp in the safety gate (configured nowhere today)

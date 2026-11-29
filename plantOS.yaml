@@ -699,6 +699,18 @@ text_sensor:
     lambda: return id(unified_controller)->resetReasonText();
     update_interval: 60s
 
+  # Last panic (cause, PC, RA, task, return addresses from the stack), saved by the
+  # esp_panic_handler wrapper in components/wdt_manager/crash_record.cpp. Survives the reboot,
+  # "none" after a power cycle. Decode with the firmware.elf of the build named by fw=...
+  - platform: template
+    name: "Last Crash"
+    id: last_crash_text
+    web_server:
+      sorting_group_id: sg_system
+      sorting_weight: 6
+    lambda: return id(my_wdt)->lastCrashText();
+    update_interval: 60s
+
   # TDS in ppm derived from EC (EC * 0.5) - only exists as this text sensor
   - platform: template
     name: "TDS"

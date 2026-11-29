@@ -74,3 +74,6 @@ async def to_code(config):
     cg.add(var.set_feed_interval(config[CONF_FEED_INTERVAL]))
     cg.add(var.set_test_mode(config[CONF_TEST_MODE]))
     cg.add(var.set_crash_delay(config[CONF_CRASH_DELAY]))
+
+    # crash_record.cpp: wrap the ESP-IDF panic handler to keep a crash record across the reboot
+    cg.add_build_flag("-Wl,--wrap=esp_panic_handler")

@@ -158,6 +158,13 @@ void WDTManager::loop() {
    * - WDT timeout will trigger automatic reset
    */
 
+  if (!this->crash_logged_ && millis() > 90000) {
+    this->crash_logged_ = true;
+    std::string crash = last_crash_text();
+    if (crash != "none") ESP_LOGW(TAG, "Last crash: %s", crash.c_str());
+  }
+
+
   // Skip if WDT not initialized
   if (!this->wdt_initialized_) {
     return;

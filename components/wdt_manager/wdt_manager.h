@@ -1,6 +1,8 @@
 #pragma once
 #include "esphome/core/component.h"
 #include "esphome/core/hal.h"
+#include "crash_record.h"
+#include <string>
 
 #ifdef USE_ESP_IDF
 #include "esp_task_wdt.h"
@@ -96,6 +98,9 @@ class WDTManager : public Component {
    * feeding after crash_delay to simulate a system hang.
    */
   void loop() override;
+
+  /// Last panic recorded by the esp_panic_handler wrapper (crash_record.h), or "none"
+  std::string lastCrashText() const { return last_crash_text(); }
 
   /**
    * feedWatchdog() - Reset the watchdog timer
@@ -204,6 +209,9 @@ class WDTManager : public Component {
    * Prevents repeated crash messages in test mode.
    */
   bool crash_simulated_{false};
+
+  // The crash record is logged once, 90 s after boot (MQTT is up by then)
+  bool crash_logged_{false};
 
   /**
    * Flag indicating if WDT has been successfully initialized.

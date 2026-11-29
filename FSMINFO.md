@@ -526,7 +526,7 @@ Every `start*()` below also needs the functions of the active preset (see "Prese
 | startMotherNutrients(L)    | Must be in IDLE    | EC_FEEDING → IDLE    | Dose nutrients for mother plant into a separate container<br>Fixed rates: A=1.44 mL/L, B=0.96 mL/L, C=0.48 mL/L<br>Single pass A→B→C only — no EC loop, no EC_MIXING, no pH correction<br>Volume: user-specified 1–15 L (WebUI number input 04_17)<br>Sets `is_mother_mix_=true` to short-circuit EC_FEEDING→IDLE |
 | startFillTank()            | Must be in IDLE<br>Water level sensors available | WATER_FILLING        | Fill tank → EC check → pH correction (post-fill sequence)<br>**Rejected with error if water level sensors unavailable (overflow risk)**<br>**Blocked in NIGHT state** |
 | startEmptyTank()           | Must be in IDLE<br>Shelly integration enabled | WATER_EMPTYING       | Drain via WastewaterPump (Shelly socket 2) → IDLE<br>**Rejected with error if Shelly integration disabled**<br>**Blocked in NIGHT state** |
-| startFeed()                | Must be in IDLE<br>Water level sensors available<br>Tank must be empty | FEED_FILLING         | Complete feed: Fill→Nutrients→pH<br>(safety checks: sensors available, all 3 sensors OFF)<br>**Blocked in NIGHT state** |
+| startFeed()                | Must be in IDLE<br>Water level sensors available<br>Tank must be empty | FEED_FILLING         | Complete feed: Fill→Nutrients→pH (web UI button "Fresh Fill with Nutrients", "Feed" before 2026-11-29)<br>(safety checks: sensors available, HIGH and LOW OFF, EMPTY may be ON; a fuller tank is recorded in "Last Refusal")<br>**Blocked in NIGHT state** |
 | requestPreset(i) / requestPresetByName() | IDLE, NIGHT, SHUTDOWN, PAUSE or ERROR | (no transition) | Switch preset, see "Presets" |
 | setPresetFunction(), setPresetVolumeDelta/Total(), restartGrow() | IDLE, NIGHT, SHUTDOWN, PAUSE or ERROR | (no transition) | Edit the active preset / restart its grow at day 1 |
 | startReservoirChange()     | Must be in IDLE<br>Shelly integration enabled | WATER_EMPTYING       | Drain → FEED_FILLING → FEEDING → pH correction (total tank volume)<br>**Rejected with error if Shelly integration disabled**<br>**Blocked in NIGHT state** |
@@ -608,7 +608,7 @@ All actuator commands flow through ActuatorSafetyGate which provides:
 - **WATER_FILLING / FEED_FILLING**: Refuse to start if water level sensors unavailable — no blind time-based filling (overflow risk); raises `HARDWARE_WATER_SENSORS_MISSING` alert and aborts to IDLE
 - **WATER_EMPTYING**: Abort on EMPTY sensor OFF (prevent dry pump)
 - **WATER_EMPTYING**: Refuse to start if the Shelly integration is disabled (web UI switch "Shelly Integration"). If it is disabled mid-drain, the HAL queues WastewaterPump OFF and the state aborts to IDLE (reservoir change cancelled, PSM event cleared)
-- **FEED_FILLING**: Pre-check all 3 sensors OFF (tank must be completely empty)
+- **FEED_FILLING**: Pre-check HIGH and LOW OFF (level below LOW; doses for the LOW→HIGH delta volume)
 - **AUTOMATIC FEEDING**: Triggers at LOW state (HIGH=OFF, LOW=OFF, EMPTY=ON), max once per day
 
 ## 4. Persistent State Recovery (PSM)

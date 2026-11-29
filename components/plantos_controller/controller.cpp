@@ -837,21 +837,23 @@ void PlantOSController::startEmptyTank() {
 }
 
 void PlantOSController::startFeed() {
-    if (!startAllowed(Operation::FEED, "feed")) return;
+    if (!startAllowed(Operation::FEED, "fresh fill")) return;
 
     // SAFETY CHECK: Verify tank is empty (HIGH and LOW off) before filling
     if (hal_ && hal_->hasWaterLevelSensors()) {
         bool high_sensor = hal_->readWaterLevelHigh();
         bool low_sensor = hal_->readWaterLevelLow();
         if (high_sensor || low_sensor) {
-            ESP_LOGE(TAG, "Feed refused: tank not empty (HIGH=%d LOW=%d), drain it first", high_sensor, low_sensor);
+            ESP_LOGE(TAG, "Fresh fill refused: tank not empty (HIGH=%d LOW=%d), drain it first", high_sensor,
+                     low_sensor);
+            recordRefusal("fresh fill", "tank not empty");
             return;
         }
     } else {
-        ESP_LOGW(TAG, "Feed: no water level sensors - skipping pre-fill check");
+        ESP_LOGW(TAG, "Fresh fill: no water level sensors - skipping pre-fill check");
     }
 
-    ESP_LOGI(TAG, "Feed: fill -> nutrients (delta volume) -> pH correction");
+    ESP_LOGI(TAG, "Fresh fill: fill -> nutrients (delta volume) -> pH correction");
     auto_ph_correction_pending_ = true;
     is_reservoir_change_ = false;  // normal feed doses for the delta volume (LOW->HIGH)
 

@@ -833,9 +833,10 @@ button:
     on_press:
       - lambda: id(unified_controller)->startEmptyTank();
 
-  # States: FEED_FILLING -> FEEDING -> PH_PROCESSING
+  # States: FEED_FILLING -> FEEDING -> PH_PROCESSING (startFeed: needs an empty tank, fills to HIGH,
+  # doses nutrients, corrects pH). Named "Feed" until 2026-11-29; "Add Nutrients" is the dose-only action.
   - platform: template
-    name: "Feed"
+    name: "Fresh Fill with Nutrients"
     web_server:
       sorting_group_id: sg_controller_actions
       sorting_weight: 80

@@ -116,7 +116,7 @@ TEST(preset_gate, last_refusal_starts_as_none_and_carries_the_clock) {
   f.set_time(2026, 11, 14, 22, 30);
   f.force_state(ControllerState::NIGHT);
   f.ctrl.startFeed();
-  CHECK_EQ(f.ctrl.lastRefusalText(), std::string("22:30 feed: night mode"));
+  CHECK_EQ(f.ctrl.lastRefusalText(), std::string("22:30 fresh fill: night mode"));
 }
 
 TEST(preset_gate, pure_ph_preset_still_corrects_ph) {

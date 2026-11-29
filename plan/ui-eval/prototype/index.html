@@ -428,7 +428,7 @@ const ENTITIES = {
   tankVolume:   {d:'text_sensor', name:'Tank Volume'},         // "Delta: 27.4L (LOW→HIGH) | Total: 47.5L (EMPTY→HIGH)"
   // actions
   btnPh:        {d:'button', name:'Start pH Correction'},
-  btnFeed:      {d:'button', name:'Feed'},
+  btnFeed:      {d:'button', name:'Fresh Fill with Nutrients'},
   btnEc:        {d:'button', name:'EC Correction'},
   btnFill:      {d:'button', name:'Fill Tank'},
   btnEmpty:     {d:'button', name:'Empty Tank'},
@@ -500,7 +500,7 @@ const FN = { // capability -> planned function switch
 };
 const ACTIONS = [
   {key:'btnPh', label:'Correct pH', sub:'Measure, dose acid, mix', needs:[], run:/^PH_(?!CALIB)/},
-  {key:'btnFeed', label:'Feed', sub:'Top up, dose nutrients, pH', needs:['water_fill','nutrients'], run:/^(FEED_FILLING|FEEDING)$/},
+  {key:'btnFeed', label:'Fresh fill + nutrients', sub:'Empty tank: fill, dose nutrients, pH', needs:['water_fill','nutrients'], run:/^(FEED_FILLING|FEEDING)$/},
   {key:'btnEc', label:'Correct EC', sub:'Dose to the EC target', needs:['nutrients'], run:/^EC_(?!CALIB)/},
   {key:'btnFill', label:'Fill tank', sub:'Water up to HIGH', needs:['water_fill'], run:/^WATER_FILLING$/},
   {key:'btnEmpty', label:'Empty tank', sub:'Pump out to drain', needs:['drain'], run:/^WATER_EMPTYING$/,

@@ -258,14 +258,14 @@ Left over from the overhaul (details in `plan/`). Not urgent; in rough order of 
       "Test pH Pump (2cl = 20mL)" ran the computed 8.51 s (2.35 mL/s, calibrated 2026-06-06) but gave ~11 mL twice
       (test container, lines just moved). The firmware timing is right; the factor or the hydraulics are off.
       The pH and EC doses depend on these rates directly.
-- [ ] **Rename the "Feed" button** (found 2026-11-29): it needs an empty tank and does a fresh fill with
-      nutrients, while "Add Nutrients" is what "feed" sounds like. Pick a name like "Fresh Fill + Nutrients";
-      the MQTT topic `plantos/button/feed/command` changes with it (check Grafana / desk display).
+- [x] **Rename the "Feed" button** (found 2026-11-29): now "Fresh Fill with Nutrients" (MQTT
+      `plantos/button/fresh_fill_with_nutrients/command`; nothing on kelso used the old topic). A full tank is now also
+      shown in "Last Refusal" (`fresh fill: tank not empty`).
 - [ ] **Night window comes from the calendar, not the "Night Mode Start/End Hour" numbers** (found 2026-11-29):
       `isNightModeHours()` uses the preset calendar's `light_on_time`/`light_off_time` (Haupt day 35: light 16:00-04:00, so
       night = 04:00-16:00; Mutter 10:00-16:00); the hour numbers are only a fallback that never applies, yet "Night mode ON (16:00-8:00)"
       logs them. Behaviour is unchanged from `99a181e`. Remove the numbers or log the real window. The NIGHT start
-      guard ("Feed" in NIGHT) still needs a device check between 04:00 and 16:00 (Haupt).
+      guard ("Fresh Fill with Nutrients" in NIGHT) still needs a device check between 04:00 and 16:00 (Haupt).
 - [ ] Watch the new EC dosing over the first feedings (`EC K update` lines); K should settle inside 0.0005-0.01
 - [ ] Measure the preset placeholders in `plan/TO_MEASURE.md` (Mutter/Anzucht volumes, function sets, calendars)
 - [ ] Answer `plan/QUESTIONS.md` (Anzucht hardware, per-preset K-factors and auto switches, alerts that never come back)

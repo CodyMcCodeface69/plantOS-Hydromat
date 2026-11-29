@@ -126,13 +126,6 @@ logger:
                            # (10 lines/s). Before the overhaul the debug switch "Verbose: ESP-IDF Framework"
                            # set this at boot; it lives in packages/debug.yaml now.
 
-# ESPHome debug component: only for the "Reset Reason" text sensor below (sg_system).
-# The boot log with the reset reason goes to USB before WiFi/MQTT are up, so over OTA/MQTT
-# this sensor is the only way to tell a watchdog reset from a panic or a brownout.
-# (Not to be confused with packages/debug.yaml.)
-debug:
-  update_interval: 24h
-
 
 wifi:
   # Credentials stored in secrets.yaml (gitignored) for security
@@ -693,14 +686,18 @@ text_sensor:
     update_interval: 1s
 
   # Why the chip last restarted (power on, software reset, task watchdog, panic, brownout ...).
-  # Published once after boot, also to MQTT plantos/text_sensor/reset_reason/state.
-  - platform: debug
-    reset_reason:
-      name: "Reset Reason"
-      id: reset_reason_text
-      web_server:
-        sorting_group_id: sg_system
-        sorting_weight: 5
+  # The boot log with the reset reason only reaches USB (before WiFi/MQTT are up); over
+  # OTA/MQTT this sensor is the only way to tell them apart. Also on MQTT
+  # plantos/text_sensor/reset_reason/state. (ESPHome's debug component only publishes it
+  # at DEBUG log level, so it is a template.)
+  - platform: template
+    name: "Reset Reason"
+    id: reset_reason_text
+    web_server:
+      sorting_group_id: sg_system
+      sorting_weight: 5
+    lambda: return id(unified_controller)->resetReasonText();
+    update_interval: 60s
 
   # TDS in ppm derived from EC (EC * 0.5) - only exists as this text sensor
   - platform: template

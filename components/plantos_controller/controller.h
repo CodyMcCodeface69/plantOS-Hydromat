@@ -315,6 +315,8 @@ public:
 
     /// Text sensor values (formatted exactly like the former YAML lambdas)
     std::string uptimeText() const;
+    /// Why the chip last restarted (esp_reset_reason()): the boot log only reaches USB
+    std::string resetReasonText() const;
     std::string tdsText() const;
     std::string tankVolumeText() const;
     std::string currentTimeText() const;

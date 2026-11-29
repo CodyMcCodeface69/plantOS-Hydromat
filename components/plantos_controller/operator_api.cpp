@@ -8,6 +8,9 @@
 #include "esphome/components/calendar_manager/CalendarManager.h"
 #include "esphome/components/number/number.h"
 #include "esphome/components/time/real_time_clock.h"
+#ifdef ESP_PLATFORM
+#include <esp_system.h>
+#endif
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -174,6 +177,26 @@ std::string PlantOSController::uptimeText() const {
     snprintf(buf, sizeof(buf), "%02u:%02u:%02u", (unsigned)(sec / 3600), (unsigned)((sec % 3600) / 60),
              (unsigned)(sec % 60));
     return buf;
+}
+
+std::string PlantOSController::resetReasonText() const {
+#ifndef ESP_PLATFORM
+    return "Host";
+#else
+    switch (esp_reset_reason()) {
+        case ESP_RST_POWERON:   return "Power on";
+        case ESP_RST_EXT:       return "External pin";
+        case ESP_RST_SW:        return "Software reset";
+        case ESP_RST_PANIC:     return "Panic (exception)";
+        case ESP_RST_INT_WDT:   return "Interrupt watchdog";
+        case ESP_RST_TASK_WDT:  return "Task watchdog";
+        case ESP_RST_WDT:       return "Other watchdog (RTC/MWDT)";
+        case ESP_RST_DEEPSLEEP: return "Deep sleep wake";
+        case ESP_RST_BROWNOUT:  return "Brownout";
+        case ESP_RST_SDIO:      return "SDIO";
+        default:                return "Unknown (" + std::to_string((int) esp_reset_reason()) + ")";
+    }
+#endif
 }
 
 std::string PlantOSController::tdsText() const {

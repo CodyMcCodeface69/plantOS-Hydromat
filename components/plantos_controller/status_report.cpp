@@ -151,7 +151,7 @@ void PlantOSController::printStatusReport() {
     }
     ESP_LOGI(TAG, "Last refusal: %s", lastRefusalText().c_str());
 
-    status_logger_.logActiveAlerts(TAG);
+    alerts().logActive(TAG);
 }
 
 }  // namespace plantos_controller

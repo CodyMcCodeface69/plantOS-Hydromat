@@ -25,7 +25,7 @@ its keys match the publish block in `plantOS.yaml`.
 | `DESK_DISPLAY_FIRMWARE.md` | Spec for the e-ink desk display that subscribes to `plantos/vitals` | Contract. Keep the payload keys byte-compatible. |
 | `HETZNER_LOGGING_SETUP.md` | Setup plan for the server side: Mosquitto, Telegraf, InfluxDB, Grafana | Contract for the payload. The server steps cannot be checked from this repo. |
 | `HETZNER_DEBUG_LOG_CAPTURE.md` | Server-side capture of the device log from `plantos/debug`; the top section describes what runs now (Loki + Grafana "PlantOS Debug", Nextcloud archive) | Same. What arrives there depends on the firmware's log level. |
-| `TELEGRAM_ALERTS_PLAN.md` | Telegram alerts: server rules on kelso (running), firmware `plantos/alerts` events (phase B, open); log-line contract | Phase A/C current (2026-11-29), phase B is a plan. |
+| `TELEGRAM_ALERTS_PLAN.md` | Telegram alerts: server rules on kelso, firmware `plantos/alerts` events, payload and log-line contract | Current (2026-11-30); phase B on the device after the next flash. |
 
 ## Plans that are not implemented
 

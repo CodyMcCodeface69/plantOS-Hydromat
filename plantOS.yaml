@@ -684,7 +684,7 @@ text_sensor:
     id: alert_state_text
     # Lambda returns current alert state in short form (Clear, pH Critical, etc.)
     lambda: |-
-      return id(unified_controller)->getStatusLogger()->getAlertStateShort();
+      return id(unified_controller)->alertStateText();
     # Update every 5s to show real-time alert changes
     update_interval: 5s
     web_server:
@@ -1209,6 +1209,9 @@ plantos_hal:
 ################################################################################
 alert_service:
   id: alerts
+  # JSON events (raised / resolved / notice) to plantos/alerts and a retained snapshot of the
+  # active alerts to plantos/alerts/active; read by plantos-alerts on kelso (Telegram).
+  mqtt_topic: plantos/alerts
 
 plantos_controller:
   id: unified_controller
@@ -1217,7 +1220,7 @@ plantos_controller:
   persistence: psm               # Persistent state manager for crash recovery
   calendar: plant_calendar       # Calendar manager for grow schedule and nutrient dosing
   time_source: sntp_time         # NTP time source for automatic day calculation
-  alert_service: alerts          # Alert dispatching (log backend; future: Telegram, HA)
+  alert_service: alerts          # Alert book + events (log, MQTT -> Telegram via kelso)
   ph_k_factor_number: ph_k_factor_slider  # EMA K-factor updates are published to this slider
 
   # Night Mode Configuration

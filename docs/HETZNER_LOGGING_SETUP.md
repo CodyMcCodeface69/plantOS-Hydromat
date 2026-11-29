@@ -47,6 +47,9 @@ will subscribe to the same broker later, so keep the broker a first-class servic
 | `pressure` | hPa | float |
 | `water_high` / `water_low` / `water_empty` | level reached | bool |
 
+> **Alerts (since 2026-11-30):** `plantos/alerts` (JSON events) and retained `plantos/alerts/active`;
+> contract in `TELEGRAM_ALERTS_PLAN.md`, consumer `plantos-alerts` on kelso.
+>
 > The firmware also auto-publishes per-entity ESPHome state topics under `plantos/…`
 > (HA discovery is disabled). Ignore those; consume only `plantos/vitals`.
 

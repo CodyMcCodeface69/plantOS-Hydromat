@@ -6,7 +6,7 @@
 using plantos_controller::ControllerState;
 
 static bool has_active_alert(ControllerFixture &f, const std::string &type) {
-  for (auto &a : f.ctrl.status_logger_.getActiveAlerts())
+  for (auto &a : f.ctrl.alerts().active())
     if (a.type == type) return true;
   return false;
 }

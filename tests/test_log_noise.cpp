@@ -48,7 +48,7 @@ TEST(log_noise, calib_reminder_keeps_the_alert_current) {
   f.ctrl.checkCalibrationReminders();
   f.ctrl.checkCalibrationReminders();
   bool found = false;
-  for (auto &a : f.ctrl.status_logger_.alerts_)
+  for (auto &a : f.ctrl.alerts().active())
     if (a.type == "PH_CALIBRATION_DUE") found = true;
   CHECK(found);
 }
@@ -60,8 +60,10 @@ TEST(log_noise, calib_reminder_ph_and_ec_are_independent) {
   f.ctrl.last_ec_calibration_ts_ = f.hal.timestamp - 136LL * 86400;
   LogCapture log;
   for (int i = 0; i < 5; i++) f.ctrl.checkCalibrationReminders();
-  CHECK_EQ(log.count("pH calibration overdue"), 1);
-  CHECK_EQ(log.count("EC calibration overdue"), 1);
+  CHECK_EQ(log.count("[CALIB_REMINDER] pH calibration overdue"), 1);
+  CHECK_EQ(log.count("ALERT: PH_CALIBRATION_DUE"), 1);  // raised once (no longer silent)
+  CHECK_EQ(log.count("[CALIB_REMINDER] EC calibration overdue"), 1);
+  CHECK_EQ(log.count("ALERT: EC_CALIBRATION_DUE"), 1);
 }
 
 // ---------------------------------------------------------------------------

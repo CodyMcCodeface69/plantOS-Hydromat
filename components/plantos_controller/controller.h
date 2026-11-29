@@ -2,8 +2,10 @@
 
 #include "esphome/core/component.h"
 #include "esphome/core/log.h"
+#include "esphome/core/hal.h"  // esphome::millis()
 #include "led_behavior.h"
-#include "CentralStatusLogger.h"  // Local copy owned by controller
+#include "CentralStatusLogger.h"  // I2C scan result for the status report
+#include "esphome/components/alert_service/alert_service.h"
 #include "grow_profile.h"
 #include "esphome/components/persistent_state_manager/psm_events.h"
 #include <memory>
@@ -37,9 +39,6 @@ class RealTimeClock;
 }
 }
 
-namespace alert_service {
-class AlertService;
-}
 
 namespace plantos_controller {
 
@@ -147,6 +146,16 @@ public:
     void setAlertService(alert_service::AlertService* service) {
         alert_service_ = service;
     }
+
+    /**
+     * The alert book: the injected AlertService, or an internal one (log backend only) when none
+     * is configured (host tests). All raise / resolve / notify calls go through here.
+     */
+    alert_service::AlertService& alerts() { return alert_service_ ? *alert_service_ : own_alerts_; }
+    const alert_service::AlertService& alerts() const { return alert_service_ ? *alert_service_ : own_alerts_; }
+
+    /** "Alert State" web UI text ("Clear", "pH Critical (+1 more)"); operator_api.cpp */
+    std::string alertStateText() const;
 
     /// YAML default of one preset (`presets:` block), applied before setup() reads NVS
     void setPresetDefaults(uint8_t index, float delta_l, float total_l, uint8_t mask) {
@@ -515,6 +524,7 @@ private:
     esphome::calendar_manager::CalendarManager* calendar_manager_{nullptr};
     esphome::time::RealTimeClock* time_source_{nullptr};
     alert_service::AlertService* alert_service_{nullptr};
+    alert_service::AlertService own_alerts_;  // used by alerts() when no AlertService is injected
 
     // Real-world calendar day auto-advance (delta catch-up via SNTP)
     bool did_initial_date_sync_{false};  // Has the first post-NTP date sync run?
@@ -528,7 +538,7 @@ private:
     // Grow light schedule control (default: disabled - use Shelly scripts instead)
     bool grow_light_schedule_enabled_{false};
 
-    // Status logger (owned by controller, not injected)
+    // I2C scan result for the status report (the alert book moved to AlertService on 2026-11-30)
     CentralStatusLogger status_logger_;
 
     // Runtime presets (grow_profile.h, presets.cpp)

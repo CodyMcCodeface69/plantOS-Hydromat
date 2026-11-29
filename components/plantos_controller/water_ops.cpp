@@ -35,7 +35,7 @@ bool PlantOSController::clearPsmEventIf(const char *event_id) {
 }
 
 void PlantOSController::alertWaterSensorsMissing(const char *operation) {
-    status_logger_.updateAlertWithContext(
+    alerts().raiseWithContext(
         "HARDWARE_WATER_SENSORS_MISSING",
         "Water level sensors unavailable - fill aborted",
         "hasWaterLevelSensors() returned false at fill start",
@@ -93,7 +93,7 @@ void PlantOSController::handleWaterFilling() {
         // and force-closes the valve as a hardware-level backstop
         if (safety_gate_ && !safety_gate_->executeCommand(WATER_VALVE, true, FILL_DURATION_MS / 1000)) {
             ESP_LOGE(TAG, "[WATER_FILLING] SafetyGate rejected WaterValve (%u s)", (unsigned)(FILL_DURATION_MS / 1000));
-            status_logger_.updateAlertWithContext(
+            alerts().raiseWithContext(
                 "PUMP_REJECTION_WATER_VALVE",
                 "Water valve rejected by SafetyGate",
                 "SafetyGate rejected water valve command",
@@ -126,8 +126,8 @@ void PlantOSController::handleWaterFilling() {
         ESP_LOGI(TAG, "[WATER_FILLING] HIGH reached after %u s - valve closed, EC check and pH correction queued",
                  (unsigned)(elapsed / 1000));
         stopWaterActuator(WATER_VALVE);
-        status_logger_.resolveAlert("PUMP_REJECTION_WATER_VALVE");
-        status_logger_.resolveAlert("HARDWARE_WATER_SENSOR_HIGH");
+        alerts().resolve("PUMP_REJECTION_WATER_VALVE");
+        alerts().resolve("HARDWARE_WATER_SENSOR_HIGH");
         clearPsmEvent();
         queuePostFillChecks();
         transitionTo(ControllerState::IDLE);
@@ -140,7 +140,7 @@ void PlantOSController::handleWaterFilling() {
                  "EC check and pH correction queued", (unsigned)(FILL_DURATION_MS / 1000));
         stopWaterActuator(WATER_VALVE);
         clearPsmEvent();
-        status_logger_.updateAlertWithContext(
+        alerts().raiseWithContext(
             "HARDWARE_WATER_SENSOR_HIGH",
             "HIGH water level sensor never triggered during fill",
             "No HIGH signal within the 10-minute fill timeout",
@@ -193,7 +193,7 @@ void PlantOSController::handleWaterEmptying() {
         if (safety_gate_ && !safety_gate_->executeCommand(WASTEWATER_PUMP, true, EMPTY_DURATION_MS / 1000)) {
             ESP_LOGE(TAG, "[WATER_EMPTYING] SafetyGate rejected WastewaterPump (%u s)%s",
                      (unsigned)(EMPTY_DURATION_MS / 1000), auto_ph_correction_pending_ ? " - reservoir change aborted" : "");
-            status_logger_.updateAlertWithContext(
+            alerts().raiseWithContext(
                 "PUMP_REJECTION_WASTEWATER",
                 "Wastewater pump rejected by SafetyGate",
                 "SafetyGate rejected wastewater pump command",
@@ -218,8 +218,8 @@ void PlantOSController::handleWaterEmptying() {
     if (sensors && !hal_->readWaterLevelEmpty()) {
         ESP_LOGI(TAG, "[WATER_EMPTYING] EMPTY cleared after %u s - pump off", (unsigned)(elapsed / 1000));
         stopWaterActuator(WASTEWATER_PUMP);
-        status_logger_.resolveAlert("PUMP_REJECTION_WASTEWATER");
-        status_logger_.resolveAlert("HARDWARE_WATER_SENSOR_EMPTY");
+        alerts().resolve("PUMP_REJECTION_WASTEWATER");
+        alerts().resolve("HARDWARE_WATER_SENSOR_EMPTY");
         clearPsmEvent();
         finishDrain();
         return;
@@ -232,7 +232,7 @@ void PlantOSController::handleWaterEmptying() {
         if (sensors) {
             ESP_LOGE(TAG, "[WATER_EMPTYING] EMPTY not cleared in %u s - pump off (sensor fault or clog?)",
                      (unsigned)(EMPTY_DURATION_MS / 1000));
-            status_logger_.updateAlertWithContext(
+            alerts().raiseWithContext(
                 "HARDWARE_WATER_SENSOR_EMPTY",
                 "EMPTY water level sensor never cleared during drain",
                 "EMPTY still on after the 300 s drain timeout",

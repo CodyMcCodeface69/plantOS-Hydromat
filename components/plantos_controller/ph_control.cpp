@@ -25,7 +25,7 @@ void PlantOSController::handlePhProcessing() {
         ESP_LOGE(TAG, "HAL not configured - cannot process pH");
 
         // Set comprehensive alert before ERROR transition
-        status_logger_.updateAlertWithContext(
+        alerts().raiseWithContext(
             "HARDWARE_HAL_MISSING",
             "HAL not configured",
             "Hardware Abstraction Layer pointer is null - dependency injection failed",
@@ -122,7 +122,7 @@ void PlantOSController::handlePhMeasuring() {
             if (sensor_retry_state_.consecutive_failures > 0) {
                 ESP_LOGI(TAG, "pH sensor recovered after %u failures", (unsigned)sensor_retry_state_.consecutive_failures);
                 sensor_retry_state_.reset();
-                status_logger_.resolveAlert("PH_SENSOR_CRITICAL");
+                alerts().resolve("PH_SENSOR_CRITICAL");
             }
 
             float ph = readPH();
@@ -144,11 +144,11 @@ void PlantOSController::handlePhMeasuring() {
                 // Add alert to status logger
                 char alert_msg[48];
                 snprintf(alert_msg, sizeof(alert_msg), "pH outside safe range: %.2f (safe: 5.0-7.5)", ph);
-                status_logger_.updateAlertStatus("PH_CRITICAL", alert_msg);
+                alerts().raise("PH_CRITICAL", alert_msg);
             } else {
                 // pH back in safe range - clear critical event if it exists
                 if (ph_readings_.size() == 1 && clearPsmEventIf(psm_event::PH_CRITICAL)) {
-                    status_logger_.clearAlert("PH_CRITICAL");
+                    alerts().resolve("PH_CRITICAL");
                     ESP_LOGI(TAG, "pH back in safe range - PH_CRITICAL cleared");
                 }
             }
@@ -162,7 +162,7 @@ void PlantOSController::handlePhMeasuring() {
                     ESP_LOGE(TAG, "pH sensor no value after %u attempts - aborting measurement",
                              (unsigned)sensor_retry_state_.consecutive_failures);
 
-                    status_logger_.updateAlertWithContext(
+                    alerts().raiseWithContext(
                         "PH_SENSOR_CRITICAL",
                         "pH sensor not responding after " + std::to_string(sensor_retry_state_.consecutive_failures) + " attempts",
                         "Sensor has no value: hasPhValue() returned false for " +
@@ -211,7 +211,7 @@ void PlantOSController::handlePhMeasuring() {
         ESP_LOGE(TAG, "No pH readings in the settle time - aborting correction");
 
         // Set comprehensive alert before ERROR transition
-        status_logger_.updateAlertWithContext(
+        alerts().raiseWithContext(
             "NO_PH_READINGS",
             "No pH readings collected during 5-minute measurement phase",
             "Sensor returned no values: hasPhValue() was false for entire measurement period",
@@ -262,12 +262,12 @@ void PlantOSController::handlePhCalculating() {
         }
 
         // Resolve any active pH-related alerts
-        status_logger_.resolveAlert("PH_TOO_LOW");
+        alerts().resolve("PH_TOO_LOW");
         {
-            status_logger_.resolveAlert("PH_CRITICAL");
-            status_logger_.resolveAlert("NO_PH_READINGS");
-            status_logger_.resolveAlert("PUMP_REJECTION_ACID");
-            status_logger_.resolveAlert("PH_SENSOR_CRITICAL");
+            alerts().resolve("PH_CRITICAL");
+            alerts().resolve("NO_PH_READINGS");
+            alerts().resolve("PUMP_REJECTION_ACID");
+            alerts().resolve("PH_SENSOR_CRITICAL");
         }
 
         // Clear PSM event - pH correction complete
@@ -284,7 +284,7 @@ void PlantOSController::handlePhCalculating() {
         ESP_LOGW(TAG, "pH %.2f below %.2f - no base pump, alert raised", ph_current_, target_min);
         char reason_buf[80];
         snprintf(reason_buf, sizeof(reason_buf), "pH %.2f below minimum %.2f", ph_current_, target_min);
-        status_logger_.updateAlertWithContext(
+        alerts().raiseWithContext(
             "PH_TOO_LOW",
             reason_buf,
             "pH too acidic — manual base addition required",
@@ -372,7 +372,7 @@ void PlantOSController::handlePhInjecting() {
             // if (safety_gate_) { safety_gate_->stopAirPumpSequence(true); }
 
             // Set comprehensive alert before ERROR transition
-            status_logger_.updateAlertWithContext(
+            alerts().raiseWithContext(
                 "PUMP_REJECTION_ACID",
                 "Acid pump rejected by SafetyGate",
                 "SafetyGate rejected acid pump command even after duration adaptation",
@@ -499,7 +499,7 @@ void PlantOSController::handlePhCalibrating() {
     // Check if sensor hardware is actually connected and responding
     if (!hal_->isPhSensorReady()) {
         ESP_LOGE(TAG, "pH calibration aborted: sensor not responding (UART GPIO18/19, power)");
-        status_logger_.updateAlertWithContext(
+        alerts().raiseWithContext(
             "PH_SENSOR_HARDWARE_FAILURE",
             "pH sensor hardware not responding",
             "isPhSensorReady() returned false",
@@ -549,7 +549,7 @@ void PlantOSController::handlePhCalibrating() {
                 ESP_LOGE(TAG, "pH calibration %s point (pH %.2f): command FAILED", point.name, point.ph);
                 char reason[48];
                 snprintf(reason, sizeof(reason), "pH %.2f calibration command failed", point.ph);
-                status_logger_.updateAlertWithContext(
+                alerts().raiseWithContext(
                     point.alert, reason, "HAL startPhCalibration() returned false",
                     "Check the buffer solution and the probe, then start the calibration again",
                     "3-point pH calibration", "Calibration aborted.", 0);
@@ -621,14 +621,14 @@ void PlantOSController::finishPhCalibration() {
 
     // Clear any calibration failure alerts from previous attempts
     for (const CalibPoint &p : CALIB_POINTS) {
-        status_logger_.resolveAlert(p.alert);
+        alerts().resolve(p.alert);
     }
 
     // Save pH calibration timestamp for reminder tracking (Phase 7)
     if (psm_ && hal_ && hal_->hasTime()) {
         last_ph_calibration_ts_ = hal_->getCurrentTimestamp();
         psm_->saveInt32(NVS_KEY_PH_CALIB_TS, (int32_t)last_ph_calibration_ts_);
-        status_logger_.clearAlert("PH_CALIBRATION_DUE");
+        alerts().resolve("PH_CALIBRATION_DUE");
     }
 
     // Clear PSM event

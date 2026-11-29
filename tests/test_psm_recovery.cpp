@@ -16,8 +16,8 @@ namespace {
 
 struct RecordingBackend : alert_service::AlertBackend {
   std::vector<std::string> titles;
-  void sendAlert(alert_service::AlertLevel, const std::string &title, const std::string &) override {
-    titles.push_back(title);
+  void onEvent(const alert_service::AlertEvent &e, const alert_service::AlertContext *) override {
+    titles.push_back(e.title);
   }
   bool has(const std::string &t) const {
     for (auto &x : titles)

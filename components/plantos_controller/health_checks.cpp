@@ -31,7 +31,7 @@ void PlantOSController::checkShellyHealth() {
 
     // Shelly switched off on purpose: no offline alert
     if (!hal_->isShellyEnabled()) {
-        status_logger_.clearAlert("SHELLY_OFFLINE");
+        alerts().resolve("SHELLY_OFFLINE");
         return;
     }
 
@@ -41,10 +41,10 @@ void PlantOSController::checkShellyHealth() {
 
     // Update alert status based on reachability
     if (!reachable) {
-        status_logger_.updateAlertStatus("SHELLY_OFFLINE",
+        alerts().raise("SHELLY_OFFLINE",
             "Shelly Plus 4PM not responding to HTTP ping");
     } else {
-        status_logger_.clearAlert("SHELLY_OFFLINE");
+        alerts().resolve("SHELLY_OFFLINE");
     }
 }
 
@@ -60,31 +60,31 @@ void PlantOSController::checkTemperatureAlerts() {
     if (temp > 32.0f) {
         char msg[64];
         snprintf(msg, sizeof(msg), "Water temp CRITICAL: %.1f\xC2\xB0""C (limit: >32\xC2\xB0""C)", temp);
-        status_logger_.updateAlertStatus("TEMP_CRITICAL", msg);
-        status_logger_.clearAlert("TEMP_HIGH");
-        status_logger_.clearAlert("TEMP_LOW");
+        alerts().raise("TEMP_CRITICAL", msg);
+        alerts().resolve("TEMP_HIGH");
+        alerts().resolve("TEMP_LOW");
         ESP_LOGE(TAG, "[TEMP_ALERT] %s", msg);
         temp_alert_active_ = true;
     } else if (temp > 28.0f) {
         char msg[64];
         snprintf(msg, sizeof(msg), "Water temp high: %.1f\xC2\xB0""C (warn: >28\xC2\xB0""C)", temp);
-        status_logger_.updateAlertStatus("TEMP_HIGH", msg);
-        status_logger_.clearAlert("TEMP_CRITICAL");
-        status_logger_.clearAlert("TEMP_LOW");
+        alerts().raise("TEMP_HIGH", msg);
+        alerts().resolve("TEMP_CRITICAL");
+        alerts().resolve("TEMP_LOW");
         ESP_LOGW(TAG, "[TEMP_ALERT] %s", msg);
         temp_alert_active_ = true;
     } else if (temp < 15.0f) {
         char msg[64];
         snprintf(msg, sizeof(msg), "Water temp low: %.1f\xC2\xB0""C (warn: <15\xC2\xB0""C)", temp);
-        status_logger_.updateAlertStatus("TEMP_LOW", msg);
-        status_logger_.clearAlert("TEMP_CRITICAL");
-        status_logger_.clearAlert("TEMP_HIGH");
+        alerts().raise("TEMP_LOW", msg);
+        alerts().resolve("TEMP_CRITICAL");
+        alerts().resolve("TEMP_HIGH");
         ESP_LOGW(TAG, "[TEMP_ALERT] %s", msg);
         temp_alert_active_ = true;
     } else {
-        status_logger_.clearAlert("TEMP_CRITICAL");
-        status_logger_.clearAlert("TEMP_HIGH");
-        status_logger_.clearAlert("TEMP_LOW");
+        alerts().resolve("TEMP_CRITICAL");
+        alerts().resolve("TEMP_HIGH");
+        alerts().resolve("TEMP_LOW");
         if (temp_alert_active_) {
             ESP_LOGI(TAG, "[TEMP_ALERT] Temperature back in normal range: %.1f\xC2\xB0""C", temp);
         }
@@ -105,7 +105,7 @@ void PlantOSController::checkSensorPlausibility() {
         if (ph < 3.0f || ph > 10.0f) {
             char msg[80];
             snprintf(msg, sizeof(msg), "pH %.2f outside valid range [3.0-10.0] - sensor error?", ph);
-            status_logger_.updateAlertStatus("PH_PLAUSIBILITY", msg);
+            alerts().raise("PH_PLAUSIBILITY", msg);
             ESP_LOGE(TAG, "[PLAUSIBILITY] %s", msg);
         } else {
             // Rate-of-change check: > 1.0 pH/min = likely sensor error
@@ -120,14 +120,14 @@ void PlantOSController::checkSensorPlausibility() {
                         snprintf(msg, sizeof(msg),
                                  "pH change %.2f pH/min exceeds 1.0/min limit (%.2f→%.2f in %llds)",
                                  rate, last_ph_plausibility_value_, ph, (long long)dt_s);
-                        status_logger_.updateAlertStatus("PH_PLAUSIBILITY", msg);
+                        alerts().raise("PH_PLAUSIBILITY", msg);
                         ESP_LOGW(TAG, "[PLAUSIBILITY] %s", msg);
                     } else {
-                        status_logger_.clearAlert("PH_PLAUSIBILITY");
+                        alerts().resolve("PH_PLAUSIBILITY");
                     }
                 }
             } else {
-                status_logger_.clearAlert("PH_PLAUSIBILITY");
+                alerts().resolve("PH_PLAUSIBILITY");
             }
 
             // Update tracking values
@@ -145,7 +145,7 @@ void PlantOSController::checkSensorPlausibility() {
         if (ec < 0.0f || ec > 5000.0f) {
             char msg[80];
             snprintf(msg, sizeof(msg), "EC %.1f uS/cm outside valid range [0-5000] - sensor error?", ec);
-            status_logger_.updateAlertStatus("EC_PLAUSIBILITY", msg);
+            alerts().raise("EC_PLAUSIBILITY", msg);
             ESP_LOGE(TAG, "[PLAUSIBILITY] %s", msg);
         } else {
             // Jump check: > 1000 µS/cm between consecutive 1-min checks = suspicious
@@ -156,10 +156,10 @@ void PlantOSController::checkSensorPlausibility() {
                     snprintf(msg, sizeof(msg),
                              "EC jump %.1f uS/cm between checks (%.1f→%.1f) exceeds 1000 uS/cm limit",
                              jump, last_ec_plausibility_value_, ec);
-                    status_logger_.updateAlertStatus("EC_PLAUSIBILITY", msg);
+                    alerts().raise("EC_PLAUSIBILITY", msg);
                     ESP_LOGW(TAG, "[PLAUSIBILITY] %s", msg);
                 } else {
-                    status_logger_.clearAlert("EC_PLAUSIBILITY");
+                    alerts().resolve("EC_PLAUSIBILITY");
                 }
             }
             last_ec_plausibility_value_ = ec;
@@ -176,11 +176,11 @@ void PlantOSController::checkWaterLevelPlausibility() {
     // EMPTY is the lowest sensor (~bottom of tank) — always ON when there's any water.
     // HIGH=ON + EMPTY=ON is normal (full tank). The impossible state is HIGH=ON + EMPTY=OFF.
     if (high && !empty) {
-        status_logger_.updateAlertStatus("WATER_LEVEL_LOGIC_ERROR",
+        alerts().raise("WATER_LEVEL_LOGIC_ERROR",
             "Water level sensors contradictory: HIGH active but EMPTY inactive (sensor fault?)");
         ESP_LOGE(TAG, "[PLAUSIBILITY] Water level logic error: HIGH=ON but EMPTY=OFF — possible sensor fault");
     } else {
-        status_logger_.clearAlert("WATER_LEVEL_LOGIC_ERROR");
+        alerts().resolve("WATER_LEVEL_LOGIC_ERROR");
     }
 }
 
@@ -197,13 +197,13 @@ void PlantOSController::checkCalibrationReminders() {
             int64_t days = elapsed_s / 86400;
             char msg[80];
             snprintf(msg, sizeof(msg), "pH calibration overdue: %lld days since last calibration", (long long)days);
-            status_logger_.updateAlertStatus("PH_CALIBRATION_DUE", msg);
+            alerts().raise("PH_CALIBRATION_DUE", msg);
             if (days != ph_calib_reminder_logged_day_) {  // once per overdue day, not every check
                 ph_calib_reminder_logged_day_ = days;
                 ESP_LOGW(TAG, "[CALIB_REMINDER] %s", msg);
             }
         } else {
-            status_logger_.clearAlert("PH_CALIBRATION_DUE");
+            alerts().resolve("PH_CALIBRATION_DUE");
             ph_calib_reminder_logged_day_ = -1;
         }
     }
@@ -215,13 +215,13 @@ void PlantOSController::checkCalibrationReminders() {
             int64_t days = elapsed_s / 86400;
             char msg[80];
             snprintf(msg, sizeof(msg), "EC calibration overdue: %lld days since last calibration", (long long)days);
-            status_logger_.updateAlertStatus("EC_CALIBRATION_DUE", msg);
+            alerts().raise("EC_CALIBRATION_DUE", msg);
             if (days != ec_calib_reminder_logged_day_) {  // once per overdue day, not every check
                 ec_calib_reminder_logged_day_ = days;
                 ESP_LOGW(TAG, "[CALIB_REMINDER] %s", msg);
             }
         } else {
-            status_logger_.clearAlert("EC_CALIBRATION_DUE");
+            alerts().resolve("EC_CALIBRATION_DUE");
             ec_calib_reminder_logged_day_ = -1;
         }
     }

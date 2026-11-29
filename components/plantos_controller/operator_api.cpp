@@ -231,4 +231,6 @@ std::string PlantOSController::growDayText() const {
                                        calendar_manager_->get_defined_days());
 }
 
+std::string PlantOSController::alertStateText() const { return alerts().stateShort(); }
+
 }  // namespace plantos_controller

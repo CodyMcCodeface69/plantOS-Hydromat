@@ -103,9 +103,9 @@ TEST(ph_calibration, command_failure_goes_to_error_with_alert) {
     CHECK_EQ(f.ctrl.getCurrentState(), ControllerState::ERROR);
     CHECK_EQ((int)f.hal.calib_commands.size(), point + 1);
     static const char *ALERTS[] = {"CALIBRATION_FAILED_MID", "CALIBRATION_FAILED_LOW", "CALIBRATION_FAILED_HIGH"};
-    CHECK(f.ctrl.status_logger_.hasActiveAlerts());
+    CHECK(!f.ctrl.alerts().active().empty());
     bool found = false;
-    for (auto &a : f.ctrl.status_logger_.getActiveAlerts())
+    for (auto &a : f.ctrl.alerts().active())
       if (a.type == ALERTS[point]) found = true;
     CHECK(found);
   }

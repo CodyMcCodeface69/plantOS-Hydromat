@@ -49,8 +49,8 @@ TEST(status_report, contains_every_topic) {
   f.ctrl.ph_K_ = 0.07f;
   f.ctrl.ec_K_feed_ = 0.0025f;
   f.ctrl.status_logger_.updateI2CHardwareStatus({{0x76, "BME280 Air Sensor", true, true}});
-  f.ctrl.status_logger_.updateAlertStatus("TEMP_HIGH", "Water 29.1 C");
-  f.ctrl.status_logger_.updateAlertWithContext("PUMP_REJECTION_ACID", "Acid pump rejected", "", "Check max duration",
+  f.ctrl.alerts().raise("TEMP_HIGH", "Water 29.1 C");
+  f.ctrl.alerts().raiseWithContext("PUMP_REJECTION_ACID", "Acid pump rejected", "", "Check max duration",
                                               "", "", 0);
   f.ctrl.recordRefusal("feed", "night mode");
   f.psm.logEvent("PH_CORRECTION", 0);
@@ -69,8 +69,8 @@ TEST(status_report, contains_every_topic) {
   CHECK(r.has("PSM: PH_CORRECTION (status 0,"));
   CHECK(r.has("Last refusal: ") && r.has("feed: night mode"));
   CHECK(r.has("[W][plantos_controller] Alerts (2):"));
-  CHECK(r.has("[1] TEMP_HIGH: Water 29.1 C (5 s)"));
-  CHECK(r.has("[2] PUMP_REJECTION_ACID: Acid pump rejected (5 s) - Check max duration"));
+  CHECK(r.has("[1] warning TEMP_HIGH: Water 29.1 C (5 s)"));
+  CHECK(r.has("[2] warning PUMP_REJECTION_ACID: Acid pump rejected (5 s) - Check max duration"));
   CHECK(r.lines.size() <= 14);
 }
 

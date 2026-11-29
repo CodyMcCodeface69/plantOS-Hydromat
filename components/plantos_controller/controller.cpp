@@ -36,6 +36,16 @@ PlantOSController::PlantOSController() {
 // ============================================================================
 
 void PlantOSController::setup() {
+    // Alert events on MQTT carry where the controller stood: ,"state":"IDLE","preset":"Haupt","day":70
+    if (alert_service_) {
+        alert_service_->mqtt().setContextProvider([this]() {
+            std::string s = std::string(",\"state\":\"") + stateName(current_state_) + "\",\"preset\":\"" +
+                            profile_.active_name() + "\"";
+            if (calendar_manager_) s += ",\"day\":" + std::to_string(calendar_manager_->get_current_day());
+            return s;
+        });
+    }
+
     // Verify critical dependencies
     if (!hal_) {
         ESP_LOGE(TAG, "HAL not configured - Controller cannot function!");
@@ -235,7 +245,7 @@ void PlantOSController::handleInit() {
 
         // Reboot notification via AlertService
         if (alert_service_) {
-            alert_service_->alert(alert_service::AlertLevel::INFO,
+            alerts().notify(alert_service::AlertLevel::INFO,
                 "System rebooted",
                 "PlantOS controller boot complete — all subsystems initializing");
         }
@@ -251,14 +261,14 @@ void PlantOSController::handleInit() {
 
             if (boot_restore_state_ == ControllerState::SHUTDOWN) {
                 if (alert_service_) {
-                    alert_service_->alert(alert_service::AlertLevel::WARNING,
+                    alerts().notify(alert_service::AlertLevel::WARNING,
                         "State restored: SHUTDOWN",
                         "System was in SHUTDOWN before power loss — resuming SHUTDOWN");
                 }
                 transitionTo(ControllerState::SHUTDOWN);
             } else if (boot_restore_state_ == ControllerState::PAUSE) {
                 if (alert_service_) {
-                    alert_service_->alert(alert_service::AlertLevel::WARNING,
+                    alerts().notify(alert_service::AlertLevel::WARNING,
                         "State restored: PAUSE",
                         "System was in PAUSE before power loss — resuming PAUSE");
                 }
@@ -318,7 +328,7 @@ void PlantOSController::recoverFromPsm() {
                  event.status, age);
     }
     if (alert_service_) {
-        alert_service_->alert(alert_service::AlertLevel::WARNING, "Operation interrupted",
+        alerts().notify(alert_service::AlertLevel::WARNING, "Operation interrupted",
                               "Operation '" + name + "' was interrupted by power loss (age: " + std::to_string(age) +
                                   "s) — verify system state");
     }
@@ -640,29 +650,29 @@ void PlantOSController::handleError() {
             ESP_LOGI(TAG, "Error timeout - resolving alerts, restart via INIT");
 
             // Original alerts
-            status_logger_.resolveAlert("PH_CRITICAL");
-            status_logger_.resolveAlert("PH_MAX_ATTEMPTS");
-            status_logger_.resolveAlert("SENSOR_CRITICAL");
-            status_logger_.resolveAlert("PH_SENSOR_CRITICAL");
+            alerts().resolve("PH_CRITICAL");
+            alerts().resolve("PH_MAX_ATTEMPTS");
+            alerts().resolve("SENSOR_CRITICAL");
+            alerts().resolve("PH_SENSOR_CRITICAL");
 
             // New alerts from Phase 7
-            status_logger_.resolveAlert("NO_PH_READINGS");
-            status_logger_.resolveAlert("PUMP_REJECTION_ACID");
-            status_logger_.resolveAlert("PUMP_REJECTION_NUTRIENT_A");
-            status_logger_.resolveAlert("PUMP_REJECTION_NUTRIENT_B");
-            status_logger_.resolveAlert("PUMP_REJECTION_NUTRIENT_C");
-            status_logger_.resolveAlert("PUMP_REJECTION_WATER_VALVE");
-            status_logger_.resolveAlert("PUMP_REJECTION_WASTEWATER");
-            status_logger_.resolveAlert("PH_SENSOR_HARDWARE_FAILURE");
-            status_logger_.resolveAlert("CALIBRATION_FAILED_MID");
-            status_logger_.resolveAlert("CALIBRATION_FAILED_LOW");
-            status_logger_.resolveAlert("CALIBRATION_FAILED_HIGH");
-            status_logger_.resolveAlert("HARDWARE_HAL_MISSING");
+            alerts().resolve("NO_PH_READINGS");
+            alerts().resolve("PUMP_REJECTION_ACID");
+            alerts().resolve("PUMP_REJECTION_NUTRIENT_A");
+            alerts().resolve("PUMP_REJECTION_NUTRIENT_B");
+            alerts().resolve("PUMP_REJECTION_NUTRIENT_C");
+            alerts().resolve("PUMP_REJECTION_WATER_VALVE");
+            alerts().resolve("PUMP_REJECTION_WASTEWATER");
+            alerts().resolve("PH_SENSOR_HARDWARE_FAILURE");
+            alerts().resolve("CALIBRATION_FAILED_MID");
+            alerts().resolve("CALIBRATION_FAILED_LOW");
+            alerts().resolve("CALIBRATION_FAILED_HIGH");
+            alerts().resolve("HARDWARE_HAL_MISSING");
 
             // Hardware detection alerts from Phase 8
-            status_logger_.resolveAlert("HARDWARE_WATER_SENSOR_HIGH");
-            status_logger_.resolveAlert("HARDWARE_WATER_SENSOR_EMPTY");
-            status_logger_.resolveAlert("HARDWARE_WATER_SENSORS_MISSING");
+            alerts().resolve("HARDWARE_WATER_SENSOR_HIGH");
+            alerts().resolve("HARDWARE_WATER_SENSOR_EMPTY");
+            alerts().resolve("HARDWARE_WATER_SENSORS_MISSING");
         }
 
         transitionTo(ControllerState::INIT);
@@ -877,7 +887,7 @@ void PlantOSController::startEcCheck() {
 void PlantOSController::startEcCalibration() {
     if (!startAllowed(Operation::EC_CALIBRATION, "EC calibration")) {
         if (current_state_ == ControllerState::IDLE) {  // refused for the sensor, not the state
-            status_logger_.updateAlertStatus("EC_CALIB_ERROR", "EC sensor not available for calibration");
+            alerts().raise("EC_CALIB_ERROR", "EC sensor not available for calibration");
         }
         return;
     }
@@ -1032,26 +1042,18 @@ bool PlantOSController::requestPumpAdaptive(const char *pumpId, bool state, uint
 
         // Check if adaptation is possible
         if (adapted_duration > 0 && adapted_duration < requestedDurationSec) {
-            // Duration can be adapted - log comprehensive error with adaptation
-            status_logger_.updateAlertWithContext(
-                std::string("DURATION_ADAPTED_") + pumpId,
-                "Duration adapted to " + std::to_string(adapted_duration) + "s",
-                "SafetyGate rejected: Duration " + std::to_string(requestedDurationSec) +
-                    "s exceeds max " + std::to_string(adapted_duration) + "s",
-                "System adapted duration automatically. Consider increasing max duration in config or reducing dose.",
-                "State " + getStateAsString(),
-                "Retrying with adapted duration " + std::to_string(adapted_duration) + "s",
-                0
-            );
+            // A shortened dose is a notice, not a lasting condition (30 min rate limit per pump)
+            alerts().notify(alert_service::AlertLevel::INFO, std::string("Duration adapted ") + pumpId,
+                            "SafetyGate max " + std::to_string(adapted_duration) + "s < requested " +
+                                std::to_string(requestedDurationSec) + "s in state " + getStateAsString() +
+                                "; raise the max duration or lower the dose");
 
             // Retry with adapted duration
             approved = safety_gate_->executeCommand(pumpId, state, adapted_duration, forceExecute);
 
             if (approved) {
-                // Adaptation successful - mark alert as resolved
                 ESP_LOGW(TAG, "%s duration cut by SafetyGate: %us -> %us", pumpId,
                          (unsigned)requestedDurationSec, (unsigned)adapted_duration);
-                status_logger_.resolveAlert(std::string("DURATION_ADAPTED_") + pumpId);
                 return true;
             } else {
                 // Even adapted duration was rejected (should not happen)
@@ -1074,7 +1076,7 @@ bool PlantOSController::requestPumpAdaptive(const char *pumpId, bool state, uint
         rejection_reason += " (turn-off command or zero duration)";
     }
 
-    status_logger_.updateAlertWithContext(
+    alerts().raiseWithContext(
         std::string("SAFETY_GATE_REJECT_") + pumpId,
         rejection_reason,
         std::string("SafetyGate rejected command: ") + pumpId + " " + (state ? "ON" : "OFF") +

@@ -46,8 +46,9 @@ code on 2026-11-14 (`controller.h`, `controller.cpp`, `plantOS.yaml`).
   (3 retries), then mark the sensor failed and alert.
 - Water temperature only alerts (there is no cooler): warning below 15 °C and above 28 °C,
   critical above 32 °C.
-- Alerts go through `alert_service` (INFO / WARNING / CRITICAL, the same alert at most once per
-  30 min). The only backend is the log.
+- Alerts go through `alert_service` (level per type: INFO / WARNING / CRITICAL). A condition is raised
+  once and resolved once; both are events in the log and on MQTT `plantos/alerts` (Telegram via kelso).
+  A type that returns within 10 min of its resolve stays silent; one-off notices at most once per 30 min.
 - Calibration reminders: pH every 14 days, EC every 30 days.
 - Night mode (22:00–09:00 by default, adjustable in the UI) blocks automatic pH correction.
 

@@ -1,6 +1,6 @@
 # Telegram alerts: plan
 
-Status (2026-11-29): **phase A and C running on kelso**, phase B open (decisions below). Source: `TODO.md`
+Status (2026-11-30): **phase A and C running on kelso**, phase B built (on the device with the next flash). Source: `TODO.md`
 "Telegram alert backend (`alert_service` has only the log backend)". Operating notes for the server live in
 kelso's `/root/CLAUDE.md` ("Hydromat: Alerts und Fehlersuche im Chat"), code in `/root/plantos-logging/alerts/`
 (kelso-server repo).
@@ -123,38 +123,50 @@ tap away. Context values come from the latest vitals (and, after phase B, from t
 
 ## 4. Phase B: firmware publishes alert events (`plantos/alerts`)
 
-One alert path in the firmware, as MQTT events. Fits in the next flash; host-testable.
+**Status 2026-11-30: built, host-tested, compiles; on the device after the next flash.** Server side
+(kelso `plantos-alerts`) already consumes it; until the first event arrives it keeps parsing the log.
 
 **Decided 2026-11-29 (Luis):** no alert stays silent. The status logger is no longer the centre (the
 dashboards replaced the status report for looking at the system), so alerts are built properly as
-events in `AlertService` instead of being bolted onto `CentralStatusLogger`: `AlertService` becomes the
-single place that knows the active alerts (raise / resolve, level table, rate limit, MQTT backend);
-the alert book in `CentralStatusLogger` and the "Alert State" text read from it or are removed.
-Every `updateAlertStatus` / `updateAlertWithContext` call site moves to `AlertService`.
+events in `AlertService` instead of being bolted onto `CentralStatusLogger`.
 
-1. **`MqttAlertBackend`** in `alert_service`: `sendAlert()` stores the event in a small ring buffer
-   (8 entries); `loop()` publishes it with `mqtt.publish` (QoS 1, not retained) when MQTT is
-   connected, so alerts raised during a WiFi drop go out after reconnect. No publish from callbacks
-   or tasks (`docs/LESSONS.md`). Registered via YAML (`alert_service: mqtt_topic: plantos/alerts`).
-2. **The alert book feeds `AlertService`**: `CentralStatusLogger` calls
-   `AlertService::alert()` on the transition *inactive → active* (both `updateAlertStatus` and
-   `updateAlertWithContext`) and on *active → resolved*. All 13 silent types become events;
-   repeats of an active alert do not.
-3. **Payload** (contract, documented next to `plantos/vitals` in `docs/HETZNER_LOGGING_SETUP.md`):
+As built:
+
+1. **`AlertService` is the alert book** (`components/alert_service`). The controller calls
+   `alerts().raise(type, reason)` / `raiseWithContext(...)` / `resolve(type)` / `notify(level, title, msg)`;
+   `alerts()` is the injected service or an internal one (host tests). `CentralStatusLogger` only keeps
+   the I2C scan result. The "Alert State" text is `alertStateText()` (most severe alert first).
+2. **Events:** the first `raise` of a type is RAISED, later calls only refresh the text; `resolve` of an
+   active type is RESOLVED (with the active time); `notify` is a one-off NOTICE (reboot, state restored,
+   operation interrupted, duration adapted), at most once per 30 min per title. A type raised again within
+   10 min of its resolve stays silent (flap guard) until it has been resolved again.
+3. **Levels and titles** per type in one table (`alert_service.cpp`), never at the call site; unknown
+   types are WARNING with the type as title. Calibration due = INFO. `DURATION_ADAPTED_<pump>` is now a
+   notice (a shortened dose is not a lasting condition).
+4. **Log backend** (always): `ALERT: <TYPE> - <reason>` at E/W/I by level, plus the context lines once;
+   `[RESOLVED] <TYPE> (was active for N s)`; `[NOTICE] <title> - <msg>`. Tag `alert`.
+5. **MQTT backend** (YAML `alert_service: mqtt_topic: plantos/alerts`): events wait in a ring buffer
+   (8, oldest dropped) and are published from `loop()` when MQTT is connected (QoS 1, not retained).
+   A retained snapshot of the active alerts goes to `plantos/alerts/active` on every change and every
+   10 min, so the server can reconcile after a reboot or a lost event.
+6. **Payloads (contract):**
    ```json
-   {"event":"raised","type":"TEMP_CRITICAL","level":"critical","title":"Water temperature critical",
-    "msg":"31.2 °C above 30.0 °C","state":"IDLE","preset":"Haupt","day":70,"ts":1795888117}
+   plantos/alerts:
+   {"event":"raised","type":"TEMP_CRITICAL","level":"critical","title":"Temp Critical",
+    "msg":"Water temp CRITICAL: 33.0°C (limit: >32°C)","action":"...","state":"IDLE","preset":"Haupt","day":70,"ts":1795888117}
+   {"event":"resolved","type":"TEMP_CRITICAL","level":"critical","title":"Temp Critical","msg":"...","active_s":1800,...}
+   {"event":"notice","level":"info","title":"System rebooted","msg":"...",...}
+   plantos/alerts/active (retained):
+   {"alerts":[{"type":"EC_CALIBRATION_DUE","level":"info","title":"EC Calibration Due","msg":"...","active_s":600}],"ts":1795888117}
    ```
-   `event` ∈ `raised | resolved | info` (reboot, state restored, operation interrupted).
-4. Levels per type in one table (like `operationFunctions()`), not at the call sites.
-   Calibration due = info (and only once per day, matches the log diet).
-5. Host tests: book transitions → exactly one raised/resolved event; ring buffer while offline;
-   rate limit per type.
-6. Server: `plantos-alerts` consumes `plantos/alerts` as the primary source; the `ALERT:` log
-   parsing from phase A is removed (the vitals and offline rules stay, as an independent second
-   layer).
-
-Flash +~2 KB expected. No FSM change (`FSMINFO.md` untouched).
+   `action` only when set, `day` only with a calendar, `ts` = unix time or 0 before SNTP.
+7. **Server** (`plantos-alerts`): raised/resolved → alert with start and end message (reminders by level,
+   none for info); notice → one message ("System rebooted" = reboot); snapshot → raises what is missing
+   and ends what is no longer listed, except within 10 min after a reboot. Log parsing of `ALERT:` /
+   `[RESOLVED]` / reboot lines stops after the first event (fallback for older firmware only).
+8. **Changed semantics** (replaces the pinned SUSPECT of 2026-11-15): an alert raised again after its
+   resolve is active again and reported again; `hasActiveAlerts()` no longer counts resolved entries.
+   Tests: `tests/test_alerts.cpp`; server: `alerts/test_rules.py` (`FirmwareEvents`).
 
 ## 5. Phase C: replies through the bridge (done 2026-11-29)
 

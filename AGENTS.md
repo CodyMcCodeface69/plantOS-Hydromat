@@ -58,7 +58,7 @@ Verify everything else on hardware through the logs, the web UI and the LED.
 ## Architecture: 3-layer HAL (mandatory)
 
 ```
-Layer 1  plantos_controller   FSM, all business logic, LED behaviors, status report + alert book
+Layer 1  plantos_controller   FSM, all business logic, LED behaviors, status report (alerts: alert_service)
            │  actuator commands
 Layer 2  actuator_safety_gate debounce, max durations, soft-start/stop (PWM ramp), cycling, runtime tracking
            │
@@ -138,13 +138,14 @@ Components used in `plantOS.yaml`:
 
 | Component | Notes |
 |---|---|
-| `plantos_controller` (~7.3k lines) | Split by role: `controller.cpp` (setup/loop/dispatch/API), `ph_control.cpp`, `ec_control.cpp`, `water_ops.cpp`, `scheduling.cpp`, `health_checks.cpp`, `presets.cpp` + `grow_profile.*` + `preset_model.h`, `operator_api.cpp` (web UI actions and text getters), `status_report.cpp` (the "Print Status Report" text, values read at print time); pure math in `dosing_math.*` and `schedule_math.*` (no ESPHome includes, host-tested). LED behaviors are in flat `*.cpp` files (`breathing_green.cpp` etc.). `CentralStatusLogger.*` is only the alert book (raise/resolve, "Alert State" text) plus the I2C scan result from `i2c_scanner`. |
+| `plantos_controller` (~7.3k lines) | Split by role: `controller.cpp` (setup/loop/dispatch/API), `ph_control.cpp`, `ec_control.cpp`, `water_ops.cpp`, `scheduling.cpp`, `health_checks.cpp`, `presets.cpp` + `grow_profile.*` + `preset_model.h`, `operator_api.cpp` (web UI actions and text getters), `status_report.cpp` (the "Print Status Report" text, values read at print time); pure math in `dosing_math.*` and `schedule_math.*` (no ESPHome includes, host-tested). LED behaviors are in flat `*.cpp` files (`breathing_green.cpp` etc.). `CentralStatusLogger.*` only holds the I2C scan result from `i2c_scanner`. Alerts: `alerts().raise/resolve/notify` (see `alert_service` below). |
 | `plantos_hal` (~2.0k) | Shelly HTTP runs in a FreeRTOS worker task (`shellyTaskLoop`, `esp_http_client`, 2 s timeout, poll every 30 s). Main thread ↔ task only via two queues; results are applied in `ESPHomeHAL::loop()`. The runtime switch "Shelly Integration" (`setShellyEnabled`) turns it off. |
 | `actuator_safety_gate` (~1.6k) | Max durations, air pump cycling, per-preset actuator block. |
 | `ezo_ph_uart`, `sensor_filter`, `tds_sensor` | sensors. `ezo_ph_uart`: the periodic read (T, then R every 5 s) is non-blocking (`poll_line_()`); operator commands (calibration, status query) still block, see the map at the top of `ezo_ph_uart.cpp`. |
 | `device_page` | Serves `ui/app.html` (the custom Shelly-style page, gzipped into flash at build time) at `/app`, next to the ESPHome page at `/`. It finds entities by `name:`: renaming an entity breaks the matching control there (fix the `ENTITIES` table at the top of the page script). |
 | `calendar_manager` | Phase tables per preset (`calendars: anzucht / mutter / haupt`, each a list of phases from `from_day`; the last phase holds forever). Validated and turned into `const` tables at build time by `phase_tables.py`. Day and sync date are kept per calendar in NVS (`calendar_slot_0..2`). Doses in mL/L, EC in mS/cm in YAML and µS/cm in C++. |
-| `persistent_state_manager`, `wdt_manager`, `i2c_scanner`, `alert_service` | support services |
+| `alert_service` | The alert book (since 2026-11-30): `raise(type, reason)` / `resolve(type)` / `notify(level, title, msg)`; level and title per type in one table (`alert_service.cpp`), never at the call site. Every raise and resolve is an event (log `ALERT:` / `[RESOLVED]`, MQTT `plantos/alerts` + retained `plantos/alerts/active` → Telegram via kelso). New alert types: add a row to the table. Contract: `docs/TELEGRAM_ALERTS_PLAN.md`. |
+| `persistent_state_manager`, `wdt_manager`, `i2c_scanner` | support services |
 
 `includes/wifi_scan.h` is pulled in only by `packages/debug.yaml` (`esphome: includes:`) for its "WiFi Scan" button, which blocks the loop.
 

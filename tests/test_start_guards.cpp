@@ -76,7 +76,7 @@ TEST(start_guards, hardware_requirements) {
     f.hal.has_ec = false;
     f.ctrl.startEcCalibration();
     CHECK_EQ(f.ctrl.getCurrentState(), ControllerState::IDLE);
-    CHECK(f.ctrl.status_logger_.hasActiveAlerts());
+    CHECK(!f.ctrl.alerts().active().empty());
   }
   {  // feed refuses a tank that is not empty, but runs without level sensors
     ControllerFixture f;

@@ -161,7 +161,7 @@ void PlantOSController::handleEcProcessing() {
     // Over-concentration: wait for natural evaporation to lower EC
     if (ec_level == dosing_math::EcLevel::ABOVE_RANGE) {
         ESP_LOGW(TAG, "[EC_PROCESSING] EC above window - no feeding, add plain water");
-        status_logger_.updateAlertStatus("EC_HIGH", "EC over-concentration - add plain water or wait");
+        alerts().raise("EC_HIGH", "EC over-concentration - add plain water or wait");
         auto_ec_check_pending_ = false;
         transitionAfterEcSkipped();
         return;
@@ -170,7 +170,7 @@ void PlantOSController::handleEcProcessing() {
     // EC in acceptable window - no feeding needed
     if (ec_level == dosing_math::EcLevel::IN_RANGE) {
         ESP_LOGD(TAG, "[EC_PROCESSING] EC in range [%.2f-%.2f] - no feeding needed", ec_min, ec_max);
-        status_logger_.resolveAlert("EC_HIGH");
+        alerts().resolve("EC_HIGH");
         auto_ec_check_pending_ = false;
         transitionAfterEcSkipped();
         return;
@@ -406,13 +406,13 @@ void PlantOSController::handleEcMeasuring() {
     if (in_range) {
         ESP_LOGI(TAG, "[EC_MEASURING] EC target reached (>= %.1f)", ec_min);
         feeding_manual_mode_ = false;
-        status_logger_.resolveAlert("EC_HIGH");
-        status_logger_.resolveAlert("EC_LOW");
+        alerts().resolve("EC_HIGH");
+        alerts().resolve("EC_LOW");
     } else if (max_attempts_reached) {
         ESP_LOGW(TAG, "[EC_MEASURING] Max installments (%u) reached, EC still below %.1f (target %.0f)",
                  (unsigned)max_attempts, ec_min, ec_target);
         feeding_manual_mode_ = false;
-        status_logger_.updateAlertStatus("EC_LOW",
+        alerts().raise("EC_LOW",
             "EC below target after max feeding installments - check nutrient supply");
     } else if (feeding_manual_mode_) {
         // Manual feeding: use same pre-calculated installment doses (not K-factor recalculation)
@@ -573,7 +573,7 @@ void PlantOSController::handleEcCalibrating() {
 
             if (mean <= 0.0f) {
                 ESP_LOGE(TAG, "[EC_CALIB] Mean EC is zero - wiring fault?");
-                status_logger_.updateAlertStatus("EC_CALIB_ERROR",
+                alerts().raise("EC_CALIB_ERROR",
                     "EC measured as 0 uS/cm - check probe wiring");
                 transitionTo(ControllerState::ERROR);
                 ec_calib_step_ = ECCalibStep::IDLE;
@@ -587,7 +587,7 @@ void PlantOSController::handleEcCalibrating() {
             if (factor < EC_CALIB_FACTOR_MIN || factor > EC_CALIB_FACTOR_MAX) {
                 ESP_LOGE(TAG, "[EC_CALIB] Factor %.4f out of valid range [%.1f-%.1f]",
                          factor, EC_CALIB_FACTOR_MIN, EC_CALIB_FACTOR_MAX);
-                status_logger_.updateAlertStatus("EC_CALIB_ERROR",
+                alerts().raise("EC_CALIB_ERROR",
                     "Calibration factor out of range - wrong solution or probe fault?");
                 transitionTo(ControllerState::ERROR);
                 ec_calib_step_ = ECCalibStep::IDLE;
@@ -596,7 +596,7 @@ void PlantOSController::handleEcCalibrating() {
 
             if (!hal_->setECCalibrationFactor(factor)) {
                 ESP_LOGE(TAG, "[EC_CALIB] Failed to save calibration factor via HAL");
-                status_logger_.updateAlertStatus("EC_CALIB_ERROR",
+                alerts().raise("EC_CALIB_ERROR",
                     "Failed to persist calibration factor - TDS sensor not wired to HAL");
                 transitionTo(ControllerState::ERROR);
                 ec_calib_step_ = ECCalibStep::IDLE;

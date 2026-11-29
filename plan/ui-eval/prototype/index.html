@@ -66,8 +66,13 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 
 main{max-width:1080px;margin:0 auto;padding:16px 16px calc(40px + env(safe-area-inset-bottom));
   display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+/* phone: one column in DOM order (status, water level, sensors, actions, ...).
+   wide: status + water level left, actions right, sensors in one row below. */
 @media (min-width:900px){
-  main{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start}
+  main{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start;
+    grid-template-areas:"hero actions" "tank actions" "tiles tiles"}
+  #hero{grid-area:hero} #tileTank{grid-area:tank} #actionsCard{grid-area:actions} main>.tiles{grid-area:tiles}
+  main>.tiles{grid-template-columns:repeat(4,minmax(0,1fr))}
   .span2{grid-column:1 / -1}
 }
 .col{display:grid;gap:16px;min-width:0}
@@ -196,6 +201,10 @@ details.card>summary::after{content:"";margin-left:auto;width:8px;height:8px;bor
   transform:rotate(45deg);transition:transform .2s}
 details.card[open]>summary::after{transform:rotate(225deg)}
 details.card>.body{padding:0 16px 16px}
+#presetCard>summary .tag{margin-left:auto;letter-spacing:.02em}
+#presetCard>summary:has(.tag:not([hidden]))::after{margin-left:10px}
+.pair{display:grid;gap:16px;grid-template-columns:minmax(0,1fr);align-items:start;min-width:0}
+@media (min-width:900px){.pair{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .group-h{font-size:12px;font-weight:650;color:var(--muted);margin:16px 0 2px;letter-spacing:.04em}
 .btnrow{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 
@@ -240,8 +249,6 @@ dialog::backdrop{background:rgba(10,15,12,.5)}
 </header>
 
 <main>
-  <!-- left column: what is going on -->
-  <div class="col">
     <section class="card hero live-data" id="hero" data-tone="ok" aria-live="polite">
       <div class="hero-top">
         <div class="orb"><b></b></div>
@@ -259,6 +266,28 @@ dialog::backdrop{background:rgba(10,15,12,.5)}
       <div class="chips" id="actuatorChips"></div>
     </section>
 
+    <div class="tile live-data" id="tileTank">
+      <div class="tile-h"><span>Water level</span><em id="tankTag">—</em></div>
+      <div class="tank">
+        <svg width="124" height="112" viewBox="0 0 124 112" role="img" aria-label="Tank with three level sensors">
+          <defs><clipPath id="tankClip"><rect x="6" y="8" width="58" height="98" rx="9"/></clipPath></defs>
+          <rect x="6" y="8" width="58" height="98" rx="9" fill="var(--soft)"/>
+          <g clip-path="url(#tankClip)"><rect id="tankWater" x="6" y="106" width="58" height="0" fill="var(--water)" style="transition:y .8s,height .8s"/></g>
+          <rect x="6" y="8" width="58" height="98" rx="9" fill="none" stroke="var(--line)" stroke-width="2"/>
+          <g font-size="9" font-family="system-ui,sans-serif" fill="var(--muted)" font-weight="600">
+            <line x1="64" y1="22" x2="72" y2="22" stroke="var(--line)" stroke-width="2"/><circle id="dotHigh" cx="76" cy="22" r="4"/><text x="85" y="25">HIGH</text>
+            <line x1="64" y1="62" x2="72" y2="62" stroke="var(--line)" stroke-width="2"/><circle id="dotLow" cx="76" cy="62" r="4"/><text x="85" y="65">LOW</text>
+            <line x1="64" y1="96" x2="72" y2="96" stroke="var(--line)" stroke-width="2"/><circle id="dotEmpty" cx="76" cy="96" r="4"/><text x="85" y="99">EMPTY</text>
+          </g>
+        </svg>
+        <div class="tank-info">
+          <div class="tank-level" id="tankLevel">—</div>
+          <div class="tile-f" id="tankDesc">—</div>
+          <div class="tile-f num" id="tankVol"></div>
+        </div>
+      </div>
+    </div>
+
     <section class="tiles live-data" aria-label="Sensors">
       <div class="tile" id="tilePh">
         <div class="tile-h"><span>pH</span><em id="phTag">—</em></div>
@@ -271,27 +300,6 @@ dialog::backdrop{background:rgba(10,15,12,.5)}
         <div class="big num"><span id="ecVal">—</span><small>mS/cm</small></div>
         <div class="gauge"><div class="band" id="ecBand"></div><div class="mark" id="ecMark" hidden></div></div>
         <div class="tile-f" id="ecFoot">—</div>
-      </div>
-      <div class="tile wide" id="tileTank">
-        <div class="tile-h"><span>Water level</span><em id="tankTag">—</em></div>
-        <div class="tank">
-          <svg width="124" height="112" viewBox="0 0 124 112" role="img" aria-label="Tank with three level sensors">
-            <defs><clipPath id="tankClip"><rect x="6" y="8" width="58" height="98" rx="9"/></clipPath></defs>
-            <rect x="6" y="8" width="58" height="98" rx="9" fill="var(--soft)"/>
-            <g clip-path="url(#tankClip)"><rect id="tankWater" x="6" y="106" width="58" height="0" fill="var(--water)" style="transition:y .8s,height .8s"/></g>
-            <rect x="6" y="8" width="58" height="98" rx="9" fill="none" stroke="var(--line)" stroke-width="2"/>
-            <g font-size="9" font-family="system-ui,sans-serif" fill="var(--muted)" font-weight="600">
-              <line x1="64" y1="22" x2="72" y2="22" stroke="var(--line)" stroke-width="2"/><circle id="dotHigh" cx="76" cy="22" r="4"/><text x="85" y="25">HIGH</text>
-              <line x1="64" y1="62" x2="72" y2="62" stroke="var(--line)" stroke-width="2"/><circle id="dotLow" cx="76" cy="62" r="4"/><text x="85" y="65">LOW</text>
-              <line x1="64" y1="96" x2="72" y2="96" stroke="var(--line)" stroke-width="2"/><circle id="dotEmpty" cx="76" cy="96" r="4"/><text x="85" y="99">EMPTY</text>
-            </g>
-          </svg>
-          <div class="tank-info">
-            <div class="tank-level" id="tankLevel">—</div>
-            <div class="tile-f" id="tankDesc">—</div>
-            <div class="tile-f num" id="tankVol"></div>
-          </div>
-        </div>
       </div>
       <div class="tile">
         <div class="tile-h"><span>Water</span></div>
@@ -307,11 +315,8 @@ dialog::backdrop{background:rgba(10,15,12,.5)}
         <div class="tile-f" id="airFoot">Temperature · humidity</div>
       </div>
     </section>
-  </div>
 
-  <!-- right column: what you can do -->
-  <div class="col">
-    <section class="card">
+    <section class="card" id="actionsCard">
       <h2>Actions</h2>
       <div class="actions" id="actions"></div>
       <div class="seg" id="modeSeg" role="group" aria-label="Controller mode"></div>
@@ -321,20 +326,24 @@ dialog::backdrop{background:rgba(10,15,12,.5)}
       </button>
     </section>
 
-    <section class="card">
-      <h2>Automation</h2>
-      <div class="rows" id="autoRows"></div>
-    </section>
+  <!-- automation and preset side by side, both collapsible, open by default -->
+  <div class="pair span2">
+    <details class="card" id="autoCard" open>
+      <summary>Automation</summary>
+      <div class="body"><div class="rows" id="autoRows"></div></div>
+    </details>
 
-    <section class="card" id="presetCard">
-      <h2>Preset <span class="tag planned" id="presetTag" hidden>firmware phase 3 · mock only</span></h2>
-      <div class="seg presetseg" id="presetSeg" role="group" aria-label="Active preset"></div>
-      <div class="rows" id="presetVolRows"></div>
-      <div class="group-h">Hardware in this preset</div>
-      <div class="rows" id="presetFnRows"></div>
-      <div class="btnrow"><button class="btn ghost-danger" id="restartGrow">Restart grow (day 1)</button></div>
-      <p class="note" id="presetNote"></p>
-    </section>
+    <details class="card" id="presetCard" open>
+      <summary>Preset <span class="tag planned" id="presetTag" hidden>firmware phase 3 · mock only</span></summary>
+      <div class="body">
+        <div class="seg presetseg" id="presetSeg" role="group" aria-label="Active preset"></div>
+        <div class="rows" id="presetVolRows"></div>
+        <div class="group-h">Hardware in this preset</div>
+        <div class="rows" id="presetFnRows"></div>
+        <div class="btnrow"><button class="btn ghost-danger" id="restartGrow">Restart grow (day 1)</button></div>
+        <p class="note" id="presetNote"></p>
+      </div>
+    </details>
   </div>
 
   <details class="card span2" id="settings">

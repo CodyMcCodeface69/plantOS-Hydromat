@@ -122,6 +122,9 @@ logger:
     wifi: WARN
     shelly_poll: WARN      # Suppress Shelly polling logs
     ledc.output: WARN      # Suppress LEDC output logs
+    esp-idf: WARN          # The ADC driver logs "gpio: GPIO[0]| InputEn..." at INFO on every TDS sample
+                           # (10 lines/s). Before the overhaul the debug switch "Verbose: ESP-IDF Framework"
+                           # set this at boot; it lives in packages/debug.yaml now.
 
 
 wifi:

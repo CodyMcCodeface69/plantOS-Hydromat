@@ -50,6 +50,11 @@ task decode -- 0x...   # addr2line for crash addresses
 task reboot | clean
 ```
 
+**Production logs** (the device's MQTT `plantos/debug` log in Loki on kelso, ~1 year): `tools/plantos-logs.py`
+runs the query over `ssh kelso` and prints one compact line per event, repeats collapsed. Examples: no args = alerts,
+state changes, boots and errors of the last 12 h; `-s 3d -t alert`; `--from "29.11 22:00" --to "30.11 02:00" -t state,night`;
+`-s 7d -t warn --count` (text histogram); `--types` lists the event types. Raw files and Influx: `docs/HETZNER_DEBUG_LOG_CAPTURE.md`.
+
 Enter the environment with `direnv allow` or `nix develop`. Without Nix, use a venv with
 `esphome==2025.4.2` (not in git): `source .venv/bin/activate`. On the owner's Ubuntu laptop `task` is in
 `~/.local/bin`; on the MacBook the venv (Python 3.12 via uv) also holds `task` (`go-task-bin`) and `esp-idf-monitor`. Host-side unit tests for the pure logic live in `tests/` (`task test`).

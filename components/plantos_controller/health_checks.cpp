@@ -184,6 +184,20 @@ void PlantOSController::checkWaterLevelPlausibility() {
     }
 }
 
+// The [CALIB_REMINDER] log line at most once per local calendar day. The day is kept in NVS (one write per
+// day), so reboots and OTA updates do not repeat it.
+void PlantOSController::logCalibReminderOncePerDay(const char *key, int32_t &logged_day, const char *msg) {
+    int32_t today = getLocalDateOrdinal();
+    if (today <= 0) return;
+    if (logged_day < 0) {
+        logged_day = psm_ ? psm_->loadInt32(key, 0) : 0;
+    }
+    if (logged_day == today) return;
+    logged_day = today;
+    if (psm_) psm_->saveInt32(key, today);
+    ESP_LOGW(TAG, "[CALIB_REMINDER] %s", msg);
+}
+
 void PlantOSController::checkCalibrationReminders() {
     if (!hal_ || !hal_->hasTime()) return;
 
@@ -198,13 +212,9 @@ void PlantOSController::checkCalibrationReminders() {
             char msg[80];
             snprintf(msg, sizeof(msg), "pH calibration overdue: %lld days since last calibration", (long long)days);
             alerts().raise("PH_CALIBRATION_DUE", msg);
-            if (days != ph_calib_reminder_logged_day_) {  // once per overdue day, not every check
-                ph_calib_reminder_logged_day_ = days;
-                ESP_LOGW(TAG, "[CALIB_REMINDER] %s", msg);
-            }
+            logCalibReminderOncePerDay(NVS_KEY_PH_CALIB_LOGGED_DAY, ph_calib_reminder_logged_day_, msg);
         } else {
             alerts().resolve("PH_CALIBRATION_DUE");
-            ph_calib_reminder_logged_day_ = -1;
         }
     }
 
@@ -216,13 +226,9 @@ void PlantOSController::checkCalibrationReminders() {
             char msg[80];
             snprintf(msg, sizeof(msg), "EC calibration overdue: %lld days since last calibration", (long long)days);
             alerts().raise("EC_CALIBRATION_DUE", msg);
-            if (days != ec_calib_reminder_logged_day_) {  // once per overdue day, not every check
-                ec_calib_reminder_logged_day_ = days;
-                ESP_LOGW(TAG, "[CALIB_REMINDER] %s", msg);
-            }
+            logCalibReminderOncePerDay(NVS_KEY_EC_CALIB_LOGGED_DAY, ec_calib_reminder_logged_day_, msg);
         } else {
             alerts().resolve("EC_CALIBRATION_DUE");
-            ec_calib_reminder_logged_day_ = -1;
         }
     }
 }

@@ -1177,9 +1177,11 @@ private:
 
     int64_t last_ph_calibration_ts_{0};   // Unix timestamp of last pH calibration
     int64_t last_ec_calibration_ts_{0};   // Unix timestamp of last EC calibration
-    // Overdue day last written to the log, so the reminder logs once per day (-1 = never)
-    int64_t ph_calib_reminder_logged_day_{-1};
-    int64_t ec_calib_reminder_logged_day_{-1};
+    // Local date ordinal of the last [CALIB_REMINDER] log line (NVS-backed, -1 = not loaded yet)
+    int32_t ph_calib_reminder_logged_day_{-1};
+    int32_t ec_calib_reminder_logged_day_{-1};
+    static constexpr const char* NVS_KEY_PH_CALIB_LOGGED_DAY = "PhCalibLogDay";
+    static constexpr const char* NVS_KEY_EC_CALIB_LOGGED_DAY = "EcCalibLogDay";
     static constexpr int64_t PH_CALIB_INTERVAL_S = 1209600;   // 14 days
     static constexpr int64_t EC_CALIB_INTERVAL_S = 2592000;   // 30 days
     static constexpr const char* NVS_KEY_PH_CALIB_TS = "PhCalibTs";
@@ -1219,6 +1221,7 @@ private:
      * Only runs when NTP time is available
      */
     void checkCalibrationReminders();
+    void logCalibReminderOncePerDay(const char *key, int32_t &logged_day, const char *msg);
 
     // Actuator IDs (must match SafetyGate configuration)
     static constexpr const char* ACID_PUMP = "AcidPump";

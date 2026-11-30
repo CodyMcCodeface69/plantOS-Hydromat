@@ -330,3 +330,42 @@ TEST(alerts_controller, without_injected_service_uses_own_book) {
   f.ctrl.checkTemperatureAlerts();
   CHECK(f.ctrl.alerts().isActive("TEMP_HIGH"));
 }
+
+// ---------------------------------------------------------------------------
+// Operator "Clear" (web UI button "Clear Alerts"): resolves the book; conditions still present
+// come back on the next check (silently, within the 10 min repeat window)
+// ---------------------------------------------------------------------------
+
+TEST(alerts, clear_all_resolves_every_active_alert) {
+  Svc v;
+  v.s.raise("TEMP_HIGH", "29 C");
+  v.s.raise("PH_CALIBRATION_FAILED", "slope");
+  CHECK_EQ(v.s.clearAll(), (size_t)2);
+  CHECK(v.s.active().empty());
+  CHECK_EQ(v.s.stateShort(), std::string("Clear"));
+  CHECK_EQ(v.rec.count(AlertEventKind::RESOLVED), 2);
+  CHECK_EQ(v.s.clearAll(), (size_t)0);
+}
+
+TEST(alerts_controller, clear_alerts_button_clears_book_and_stale_psm_event) {
+  ControllerFixture f;
+  f.hal.has_temperature = true;
+  f.hal.temperature = 33.0f;
+  f.ctrl.checkTemperatureAlerts();
+  f.psm.logEvent("WATER_FILL", 0);
+  f.force_state(plantos_controller::ControllerState::IDLE);
+  f.ctrl.clearAlerts();
+  CHECK_EQ(f.ctrl.alertStateText(), std::string("Clear"));
+  CHECK(!f.psm.hasEvent() || std::string(f.psm.getLastEvent().eventID).empty());
+  f.ctrl.checkTemperatureAlerts();  // still too hot: back on the next check
+  CHECK(f.ctrl.alerts().isActive("TEMP_CRITICAL"));
+}
+
+TEST(alerts_controller, clear_alerts_keeps_psm_event_of_running_operation) {
+  ControllerFixture f;
+  f.psm.logEvent("WATER_FILL", 0);
+  f.force_state(plantos_controller::ControllerState::WATER_FILLING);
+  f.ctrl.clearAlerts();
+  CHECK(f.psm.hasEvent());
+  CHECK_EQ(std::string(f.psm.getLastEvent().eventID), std::string("WATER_FILL"));
+}

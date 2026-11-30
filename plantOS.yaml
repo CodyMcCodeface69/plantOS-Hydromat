@@ -937,12 +937,12 @@ button:
 
   # === Logging & Cleanup ===
   - platform: template
-    name: "Clear PSM Alerts"
+    name: "Clear Alerts"
     web_server:
       sorting_group_id: sg_controller_actions
       sorting_weight: 140
     on_press:
-      - lambda: id(psm)->clearEvent();
+      - lambda: id(unified_controller)->clearAlerts();
 
   # === Time & NTP ===
   - platform: template

@@ -123,6 +123,9 @@ public:
         raise(type, reason, AlertContext{root_cause, user_action, operation_context, recovery_plan});
     }
     void resolve(const std::string &type);
+    // Operator "Clear Alerts": resolve every active alert (normal RESOLVED events). Conditions still
+    // present are raised again by their next check. Returns how many were active.
+    size_t clearAll();
     void notify(AlertLevel level, const std::string &title, const std::string &msg);
 
     bool isActive(const std::string &type) const;

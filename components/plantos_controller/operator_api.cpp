@@ -6,6 +6,7 @@
 #include "esphome/components/plantos_hal/hal.h"
 #include "esphome/components/actuator_safety_gate/ActuatorSafetyGate.h"
 #include "esphome/components/calendar_manager/CalendarManager.h"
+#include "esphome/components/persistent_state_manager/persistent_state_manager.h"
 #include "esphome/components/number/number.h"
 #include "esphome/components/time/real_time_clock.h"
 #ifdef ESP_PLATFORM
@@ -232,5 +233,28 @@ std::string PlantOSController::growDayText() const {
 }
 
 std::string PlantOSController::alertStateText() const { return alerts().stateShort(); }
+
+void PlantOSController::clearAlerts() {
+    size_t n = alerts().clearAll();
+    // A PSM event belongs to a running operation (crash recovery); only a leftover one is cleared.
+    bool resting = false;
+    switch (current_state_) {
+        case ControllerState::IDLE:
+        case ControllerState::NIGHT:
+        case ControllerState::SHUTDOWN:
+        case ControllerState::PAUSE:
+        case ControllerState::ERROR:
+            resting = true;
+            break;
+        default:
+            break;
+    }
+    if (resting) {
+        clearPsmEvent();
+    } else if (psm_ && psm_->hasEvent()) {
+        ESP_LOGI(TAG, "Clear Alerts: PSM event kept (operation running: %s)", stateName(current_state_));
+    }
+    if (n == 0) ESP_LOGI(TAG, "Clear Alerts: no active alerts");
+}
 
 }  // namespace plantos_controller

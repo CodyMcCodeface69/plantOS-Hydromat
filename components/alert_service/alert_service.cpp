@@ -348,6 +348,16 @@ void AlertService::resolve(const std::string &type) {
     }
 }
 
+size_t AlertService::clearAll() {
+    size_t n = active_.size();
+    if (n == 0) return 0;
+    ESP_LOGI(TAG, "Operator cleared %u alert(s)", (unsigned) n);
+    std::vector<std::string> types;
+    for (const auto &a : active_) types.push_back(a.type);
+    for (const auto &t : types) resolve(t);
+    return n;
+}
+
 void AlertService::notify(AlertLevel level, const std::string &title, const std::string &msg) {
     uint32_t now = esphome::millis();
     bool found;

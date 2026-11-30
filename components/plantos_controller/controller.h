@@ -154,6 +154,8 @@ public:
     alert_service::AlertService& alerts() { return alert_service_ ? *alert_service_ : own_alerts_; }
     const alert_service::AlertService& alerts() const { return alert_service_ ? *alert_service_ : own_alerts_; }
 
+    /** Web UI "Clear Alerts": resolve all alerts; also drop a stale PSM event when no operation runs */
+    void clearAlerts();
     /** "Alert State" web UI text ("Clear", "pH Critical (+1 more)"); operator_api.cpp */
     std::string alertStateText() const;
 

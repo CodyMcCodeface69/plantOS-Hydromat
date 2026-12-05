@@ -201,6 +201,56 @@ void PlantOSController::checkPhAlertsFromLiveValue(float ph) {
     }
 }
 
+void PlantOSController::updateAcidLeakCheck() {
+    const uint32_t now = esphome::millis();
+    if (now - acid_leak_last_tick_ms_ < ACID_LEAK_TICK_MS) return;
+    acid_leak_last_tick_ms_ = now;
+
+    // Anything that changed the tank since the last tick starts the trend over: every accepted ON
+    // of a pump or valve that moves acid, nutrients or water (also 2 s doses and manual tests).
+    uint32_t on_counts = 0;
+    if (safety_gate_) {
+        for (const char *id : {ACID_PUMP, NUTRIENT_PUMP_A, NUTRIENT_PUMP_B, NUTRIENT_PUMP_C, WATER_VALVE,
+                               WASTEWATER_PUMP}) {
+            on_counts += safety_gate_->getOnCount(id);
+        }
+    }
+    if (on_counts != acid_leak_on_counts_) {
+        acid_leak_on_counts_ = on_counts;
+        acid_leak_window_.reset();
+        return;
+    }
+    if (current_state_ == ControllerState::PH_CALIBRATING) {
+        acid_leak_window_.reset();  // probe in buffer solution, then a new offset
+        return;
+    }
+    // Sample only while nothing runs (IDLE, NIGHT). The 2-hourly pH check passes through
+    // PH_PROCESSING / PH_MEASURING without dosing: those minutes are skipped, the window stays.
+    if (current_state_ != ControllerState::IDLE && current_state_ != ControllerState::NIGHT) return;
+    if (!hal_ || !hal_->hasPhValue()) return;
+    const float ph = hal_->readPH();
+    if (ph < 3.0f || ph > 10.0f) return;  // implausible (PH_PLAUSIBILITY handles it)
+
+    acid_leak_window_.add(now / 1000, ph);
+    const acid_leak::Trend t = acid_leak_window_.trend();
+    if (!t.valid) return;
+
+    if (t.leak()) {
+        if (!alerts().isActive("ACID_LEAK")) {
+            char msg[160];
+            snprintf(msg, sizeof(msg),
+                     "pH falls without dosing: %.2f -> %.2f in %.1f h (%.3f pH/h). Acid leaking from the hose? "
+                     "Empty it by hand",
+                     t.start_ph, t.end_ph, t.span_h, t.slope_ph_h);
+            ESP_LOGW(TAG, "Acid leak suspected: %s (R2 %.2f, %u buckets)", msg, t.r2, (unsigned)t.buckets);
+            alerts().raise("ACID_LEAK", msg);
+        }
+    } else if (t.clear() && alerts().isActive("ACID_LEAK")) {
+        ESP_LOGI(TAG, "pH no longer falling (%.3f pH/h over %.1f h) - ACID_LEAK resolved", t.slope_ph_h, t.span_h);
+        alerts().resolve("ACID_LEAK");
+    }
+}
+
 void PlantOSController::checkWaterLevelPlausibility() {
     if (!hal_ || !hal_->hasWaterLevelSensors()) return;
 

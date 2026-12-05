@@ -128,6 +128,7 @@ bool ActuatorSafetyGate::executeCommand(const char* actuatorID,
     if (targetState == true) {
         // Turning ON
         state.turnOnTime = currentTime;
+        state.onCount++;
 
         // Check if ramping is configured
         if (state.rampDuration > 0) {
@@ -560,6 +561,12 @@ void ActuatorSafetyGate::updateActualState(const char* actuatorID, bool actualSt
         ESP_LOGD(TAG, "State sync: %s registered with actual state %s",
                  actuatorID, actualState ? "ON" : "OFF");
     }
+}
+
+uint32_t ActuatorSafetyGate::getOnCount(const char* actuatorID) const {
+    if (actuatorID == nullptr) return 0;
+    auto it = actuators_.find(std::string(actuatorID));
+    return it != actuators_.end() ? it->second.onCount : 0;
 }
 
 uint32_t ActuatorSafetyGate::getRuntime(const char* actuatorID) const {

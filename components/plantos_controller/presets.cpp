@@ -207,6 +207,7 @@ void PlantOSController::resetTankState() {
     last_ec_plausibility_value_ = -1.0f;  // no EC jump alert for the step between two tanks
     last_auto_feed_day_ = -1;             // per preset: reload from the new preset's NVS key
     last_auto_res_week_ = -1;
+    acid_leak_window_.reset();            // the pH trend belongs to the old tank
 }
 
 // ============================================================================

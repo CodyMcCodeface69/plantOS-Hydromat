@@ -7,6 +7,7 @@
 #include "CentralStatusLogger.h"  // I2C scan result for the status report
 #include "esphome/components/alert_service/alert_service.h"
 #include "grow_profile.h"
+#include "acid_leak.h"
 #include "esphome/components/persistent_state_manager/psm_events.h"
 #include <memory>
 #include <string>
@@ -1094,6 +1095,12 @@ private:
     void learnPhKFromCycle(float alpha);
     /// Live pH in IDLE: resolve PH_CRITICAL / PH_TOO_LOW / PH_OVERDOSE once it is good for 10 min (health_checks.cpp)
     void checkPhAlertsFromLiveValue(float ph);
+    /// Once a minute from loop(): live pH trend in an untouched tank -> ACID_LEAK (health_checks.cpp)
+    void updateAcidLeakCheck();
+    acid_leak::Window acid_leak_window_;
+    uint32_t acid_leak_last_tick_ms_{0};
+    uint32_t acid_leak_on_counts_{0};      // sum of ON counts of the tank actuators at the last tick
+    static constexpr uint32_t ACID_LEAK_TICK_MS = 60000;
     /// pH target range of the current calendar day (fallback PH_TARGET_MIN/MAX)
     void phTargetRange(float &target_min, float &target_max) const;
 

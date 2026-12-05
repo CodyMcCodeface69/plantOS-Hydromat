@@ -589,6 +589,12 @@ All actuator commands flow through ActuatorSafetyGate which provides:
 - **PH_CRITICAL** (live pH outside 5.0-7.5 during PH_MEASURING) also clears in IDLE after 10 good live checks
   in a row (and drops the PSM `PH_CRITICAL` event)
 - **PH_MAX_ATTEMPTS** raised when 5 attempts did not reach the range; cleared by the next cycle in range
+- **ACID_LEAK** (warning): live pH falls steadily in an untouched tank (`updateAcidLeakCheck()`, once a minute,
+  trend math in `acid_leak.h`). Readings only in IDLE/NIGHT, averaged per 15 min, last 6 h; judged after 4 h.
+  Raised at ≤ −0.015 pH/h, ≥ 0.08 pH along the fit, R² ≥ 0.6, and both halves of the window falling.
+  The window starts over on any accepted ON of AcidPump, NutrientPump A/B/C, WaterValve or WastewaterPump
+  (ASG `getOnCount()`), in PH_CALIBRATING, on a preset switch and after 1 h without readings; the 2-hourly
+  pH check (no dose) only pauses it. Resolved when the trend over ≥ 4 h is ≥ −0.003 pH/h.
 - **PH_K_OUT_OF_RANGE** raised at boot or preset switch when the preset's NVS K is outside 0.05-2.0 (then the YAML `ph_k_factor` is
   used and saved); cleared when the operator sets K with the slider
 

@@ -50,6 +50,7 @@ const TypeInfo TYPES[] = {
     {"PH_RANGE", "pH Out of Range", W, false},
     {"PH_MAX_ATTEMPTS", "pH Max Attempts", W, false},
     {"PH_OVERDOSE", "pH Overdose", C, false},
+    {"ACID_LEAK", "Acid Leak?", W, false},
     {"PH_K_OUT_OF_RANGE", "pH K Out of Range", W, false},
     {"PH_PLAUSIBILITY", "pH Implausible", W, false},
     {"EC_PLAUSIBILITY", "EC Implausible", W, false},

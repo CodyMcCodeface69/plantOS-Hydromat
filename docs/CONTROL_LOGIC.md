@@ -32,6 +32,10 @@ code on 2026-11-14 (`controller.h`, `controller.cpp`, `plantOS.yaml`).
   EMA, clamped again. α = 0.20 when the cycle ends in range or after 5 attempts; α = 0.50 when pH ended
   **below** the target (overshoot, also alert `PH_OVERDOSE`). No update when ΔpH ≤ 0.05 or when water
   was added during the cycle.
+- Acid leak: pH should not fall in a tank nobody touches. If it falls steadily (≥ 0.015 pH/h, ≥ 0.08 pH
+  over 4-6 h, no pump or valve ran), the `ACID_LEAK` warning asks to check the acid hose. Thresholds were
+  replayed on the production pH of 14.11.-05.12.2026 (two multi-day falls of 0.5-0.9 pH without dosing
+  were caught; 0.01 pH/h also fired on short dips around pH 7). Details: `FSMINFO.md` alerts.
 - After dosing the tank is left to mix, then pH is measured again, for at most 5 attempts.
   Measuring waits longer after a refill (10 min) or an EC feeding (5 min) than normally (30 s).
 

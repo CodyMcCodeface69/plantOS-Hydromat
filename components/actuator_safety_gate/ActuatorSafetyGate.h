@@ -53,6 +53,8 @@ struct ActuatorState {
     // State sync tracking (for Shelly HTTP-based actuators)
     uint32_t lastStateSyncTime;   // Timestamp of last updateActualState() call (0 = never synced)
 
+    uint32_t onCount;             // Accepted ON commands since boot (wraps; compare for change only)
+
     ActuatorState()
         : lastRequestedState(false),
           lastCommandTime(0),
@@ -68,7 +70,8 @@ struct ActuatorState {
           cyclingOffPeriod(0),
           cyclingLastToggle(0),
           cyclingCurrentState(false),
-          lastStateSyncTime(0) {}
+          lastStateSyncTime(0),
+          onCount(0) {}
 };
 
 /**
@@ -362,6 +365,13 @@ public:
      * Returns how long the actuator has been ON since the last turn-on command.
      */
     uint32_t getRuntime(const char* actuatorID) const;
+
+    /**
+     * @brief Number of accepted ON commands since boot (0 for an unknown actuator)
+     *
+     * Lets Layer 1 notice that an actuator ran between two of its checks, even a 2 s dose.
+     */
+    uint32_t getOnCount(const char* actuatorID) const;
 
     /**
      * Check if an actuator is currently exceeding its maximum duration

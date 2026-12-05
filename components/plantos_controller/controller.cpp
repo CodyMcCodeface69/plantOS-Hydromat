@@ -135,6 +135,7 @@ void PlantOSController::loop() {
 
     updateStatusReport();
     updateActuatorTests();
+    updateAcidLeakCheck();
     resendRecoveryDrainOff();
 
     // Call state-specific handler

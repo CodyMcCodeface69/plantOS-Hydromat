@@ -35,6 +35,28 @@ KUpdate phKUpdate(float ml_total, float ph_delta, float tank_L, float k_current,
     return {K_observed, K_new};
 }
 
+float pulseRunS(float ml, float flow_ml_s, float dead_s) {
+    if (ml <= 0.0f || flow_ml_s <= 0.0f) return 0.0f;
+    return ml / flow_ml_s + dead_s;
+}
+
+float pulseVolumeMl(float run_s, float flow_ml_s, float dead_s) {
+    const float t = run_s - dead_s;
+    return (t > 0.0f && flow_ml_s > 0.0f) ? flow_ml_s * t : 0.0f;
+}
+
+PulseCal pulseCalibration(float t1_s, float v1_ml, float t2_s, float v2_ml) {
+    PulseCal c;
+    if (!(t2_s > t1_s + 0.2f)) { c.error = "the two pulse lengths are too close"; return c; }
+    if (!(v1_ml > 0.0f && v2_ml > v1_ml)) { c.error = "need 0 < short volume < long volume"; return c; }
+    c.flow_ml_s = (v2_ml - v1_ml) / (t2_s - t1_s);
+    c.dead_s = t1_s - v1_ml / c.flow_ml_s;
+    if (c.flow_ml_s < 0.3f || c.flow_ml_s > 8.0f) { c.error = "flow outside 0.3-8 mL/s"; return c; }
+    if (c.dead_s < -0.3f || c.dead_s > 0.6f) { c.error = "dead time outside -0.3..0.6 s"; return c; }
+    c.ok = true;
+    return c;
+}
+
 float robustAverageLast(const std::vector<float> &readings, size_t n) {
     if (readings.size() <= n) return robustAverage(readings);
     return robustAverage(std::vector<float>(readings.end() - n, readings.end()));

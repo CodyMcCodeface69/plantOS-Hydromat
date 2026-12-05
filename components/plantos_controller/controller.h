@@ -306,6 +306,12 @@ public:
     /// gate_max_s is the duration sent with the ON command (checked against the gate's max).
     /// actuator_id must point to a string with static storage (a literal or ID constant).
     void startActuatorTest(const char* actuator_id, uint32_t run_ms, uint32_t gate_max_s);
+    /// Acid pump pulse calibration (operator_api.cpp): 10 pulses of 0.3 s (which 0) or 1 s (which 1)
+    /// into a measuring cylinder, the operator enters both volumes, Apply -> flow + dead time (NVS).
+    void startAcidPulseTest(int which);
+    void setAcidPulseVolume(int which, float ml);
+    void applyAcidPulseCalibration();
+    std::string acidPumpCalibrationText() const;
     /// 10 s pump run at the configured PWM, to measure the flow rate (mL / 10 = mL/s)
     void startPumpTest(const char* pump_id);
     /// Run a pump for the time pumpflow() computes for `ml`, to check the calibration
@@ -819,6 +825,32 @@ private:
         ph_settle::TauFit fit;
     };
     PhSettleWatch settle_;
+
+    // Acid pump pulse model: run time = mL / flow + dead time; the mL dosed are counted from the
+    // measured run time (handlePhInjecting). Flow and dead time from the pulse calibration (NVS
+    // AcidFlow / AcidDead / AcidCalPwm), else the YAML flow and 0 s.
+    float acid_dead_s_{0.0f};
+    float acid_cal_pwm_{-1.0f};          // PWM (0-1) of the calibration, -1 = not calibrated
+    uint32_t acid_on_ms_{0};
+    struct AcidPulseTest {
+        int which{-1};                   // -1 = not running
+        uint8_t left{0};
+        bool on{false};
+        uint32_t t_ms{0};
+        uint32_t sum_on_ms{0};
+        uint8_t done{0};
+    };
+    AcidPulseTest acid_pulse_test_;
+    float acid_pulse_avg_s_[2]{0.0f, 0.0f};  // measured mean run time per pulse
+    float acid_pulse_ml_[2]{0.0f, 0.0f};     // entered volume of all 10 pulses
+    std::string acid_cal_result_;
+    static constexpr uint8_t ACID_PULSES = 10;
+    static constexpr uint32_t ACID_PULSE_MS[2] = {300, 1000};
+    static constexpr uint32_t ACID_PULSE_PAUSE_MS = 3000;
+    void updateAcidPulseTest();          // from updateActuatorTests()
+    void loadAcidPumpCalibration();      // setup()
+    float acidFlowMlS() const;
+    float acidDoseRunS(float ml) const;
     static constexpr uint32_t PH_SETTLE_WATCH_MS = 3600000;
     static constexpr uint32_t PH_SETTLE_SAMPLE_MS = 15000;
     void startPhSettleWatch();

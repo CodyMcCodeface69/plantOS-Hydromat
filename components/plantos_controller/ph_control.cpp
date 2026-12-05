@@ -352,7 +352,7 @@ void PlantOSController::handlePhCalculating() {
     }
 
     // Convert mL to seconds using HAL pumpflow
-    float dose_seconds = hal_->pumpflow("AcidPump", dose_ml);
+    float dose_seconds = acidDoseRunS(dose_ml);
     uint32_t dose_ms = static_cast<uint32_t>(dose_seconds * 1000.0f);
 
     // Check max attempts to prevent infinite loops
@@ -438,7 +438,9 @@ void PlantOSController::handlePhInjecting() {
             return;
         }
 
-        ESP_LOGI(TAG, "Acid pump ON: %.2f mL, %u s", ph_dose_ml_, (unsigned)injection_sec);
+        acid_on_ms_ = esphome::millis();
+        ESP_LOGI(TAG, "Acid pump ON: %.2f mL, %u ms (flow %.3f mL/s, dead time %.3f s)", ph_dose_ml_,
+                 (unsigned)ph_dose_duration_ms_, acidFlowMlS(), acid_dead_s_);
 
         // CRITICAL FIX: Reset timer to start from NOW (after HTTP delays)
         // The AirPump HTTP request is async, but we reset timer for consistency.
@@ -448,16 +450,18 @@ void PlantOSController::handlePhInjecting() {
         return;
     }
 
-    // Wait for injection duration + 200ms safety margin
-    uint32_t total_duration = ph_dose_duration_ms_ + 200;
-
-    if (elapsed >= total_duration) {
-        // Injection complete - explicitly stop acid pump
+    // Run exactly the dose time (until 05.12.2026 it ran +200 ms: +0.47 mL on every dose)
+    (void) elapsed;
+    const uint32_t ran_ms = esphome::millis() - acid_on_ms_;
+    if (ran_ms >= ph_dose_duration_ms_) {
         requestPump(ACID_PUMP, false);
+        const uint32_t run_ms = esphome::millis() - acid_on_ms_;
 
-        // Accumulate total mL dosed in this correction cycle
-        ph_cycle_total_ml_ += ph_dose_ml_;
-        ESP_LOGI(TAG, "Acid dosed: %.2f mL (cycle total %.2f mL)", ph_dose_ml_, ph_cycle_total_ml_);
+        // Count what the pump really delivered in the time it ran (pulse model)
+        const float dosed = dosing_math::pulseVolumeMl(run_ms / 1000.0f, acidFlowMlS(), acid_dead_s_);
+        ph_cycle_total_ml_ += dosed;
+        ESP_LOGI(TAG, "Acid dosed: %.2f mL (planned %.2f, pump ran %u ms; cycle total %.2f mL)", dosed, ph_dose_ml_,
+                 (unsigned)run_ms, ph_cycle_total_ml_);
         ph_dose_end_ms_ = esphome::millis();
         startPhSettleWatch();
 
@@ -902,6 +906,31 @@ void PlantOSController::loadPhKForActivePreset() {
     ESP_LOGI(TAG, "pH settle tau %.1f / %.1f min (preset %s%s)", ph_tau1_s_ / 60.0f, ph_tau2_s_ / 60.0f,
              profile_.active_name(), t1 < 0.0f ? ", default" : "");
     if (ph_k_update_callback_) ph_k_update_callback_(ph_K_);  // slider shows the K in use
+}
+
+float PlantOSController::acidFlowMlS() const {
+    const float f = hal_ ? hal_->getPumpConfig(ACID_PUMP).flow_rate_ml_s : 0.0f;
+    return f > 0.0f ? f : 1.0f;  // unknown pump: 1 mL/s like pumpflow()
+}
+
+float PlantOSController::acidDoseRunS(float ml) const {
+    return dosing_math::pulseRunS(ml, acidFlowMlS(), acid_dead_s_);
+}
+
+void PlantOSController::loadAcidPumpCalibration() {
+    if (!psm_ || !hal_) return;
+    const float flow = psm_->loadFloat("AcidFlow", -1.0f);
+    const float dead = psm_->loadFloat("AcidDead", 0.0f);
+    acid_cal_pwm_ = psm_->loadFloat("AcidCalPwm", -1.0f);
+    if (flow >= 0.3f && flow <= 8.0f && dead >= -0.3f && dead <= 0.6f) {
+        hal_->setPumpConfig(ACID_PUMP, flow, hal_->getPumpConfig(ACID_PUMP).pwm_intensity);
+        acid_dead_s_ = dead;
+        ESP_LOGI(TAG, "Acid pump: %.3f mL/s, dead time %.3f s (pulse calibration at %.0f%% PWM)", flow, dead,
+                 acid_cal_pwm_ * 100.0f);
+    } else {
+        acid_cal_pwm_ = -1.0f;
+        ESP_LOGI(TAG, "Acid pump: %.3f mL/s (YAML), no pulse calibration", acidFlowMlS());
+    }
 }
 
 const char *PlantOSController::phTauKey(int which) const {

@@ -186,8 +186,8 @@ The PlantOS Controller implements a unified Finite State Machine (FSM) with 16 s
           │                                                 └──────────────────────┘      │
           │                                                            │                  │
           │                                                            │ [After dose      │
-          │                                                            │  duration +      │
-          │                                                            │  200ms margin]   │
+          │                                                            │  duration]       │
+          │                                                            │                  │
           │                                                            ▼                  │
           │                                                 ┌──────────────────────┐      │
           │                                                 │  PH_MIXING           │      │
@@ -474,7 +474,7 @@ FEED OPERATION (complete sequence: Fill → Nutrients → pH)
 | PH_PROCESSING      | - None (read pH sensor only) |
 | PH_MEASURING       | - Turn OFF all pumps (for accurate pH reading) |
 | PH_CALCULATING     | - None (calculation only). Dose = (pH − 5.85) × L × K × 0.6, max 0.5 mL/L and 10 mL. Below target_min after a dose: **PH_OVERDOSE** + PH_TOO_LOW; max attempts: **PH_MAX_ATTEMPTS**. **No K learning in the cycle**: the settle watch learns K 60 min after the last dose (below) |
-| PH_INJECTING       | - Turn ON AcidPump (duration: calculated dose in mL → seconds)<br>- AirPump: **DISABLED** (test results showed no benefit; re-enable if mixing drift observed) |
+| PH_INJECTING       | - Turn ON AcidPump for exactly dose / flow + dead time (pulse calibration, NVS `AcidFlow`/`AcidDead`); the mL added to the cycle are counted from the measured run time: flow × (run − dead)<br>- AirPump: **DISABLED** (test results showed no benefit; re-enable if mixing drift observed) |
 | PH_MIXING          | - Turn OFF AcidPump<br>- AirPump: **DISABLED** (same as above; cycling restore also commented out) |
 | PH_CALIBRATING     | - None (sensor calibration only, no actuators) |
 | EC_CALIBRATING     | - None (sensor calibration only, no actuators) |
@@ -574,7 +574,7 @@ Every `start*()` below also needs the functions of the active preset (see "Prese
 | NIGHT              | No timeout                 | Continuous (automatic → IDLE when hours end) |
 | ERROR              | 5 seconds                  | → INIT (automatic recovery) |
 | PH_MEASURING       | 30s (normal) / 5min (post EC feeding) / 10min (post water fill); **after a dose in the cycle** it then measures on until the end value of the settling pH can be predicted (`ph_settle.h`: from the plume minimum, pH = end − a·e^(−t/τ1) − b·e^(−t/τ2) with the preset's learned τ1/τ2; first try 8 min after the dose; trusted when rms ≤ 0.05, not below the reading, ≤ 0.6 above it and moved ≤ 0.03 in the last minute; typically 9–18 min). The value is the predicted end. None after 30 min since the dose: trimmed mean of the last 30 s (`ph_cycle_unstable_`) | → PH_CALCULATING |
-| PH_INJECTING       | Calculated dose + 200ms    | → PH_MIXING |
+| PH_INJECTING       | Dose / flow + dead time (until 05.12.2026 +200 ms more, which ran the pump: +0.47 mL per dose) | → PH_MIXING |
 | PH_MIXING          | Tank-volume based, 30–600 s (`calculatePhMixingDuration`), no longer stretched without a PlantOS air pump (PH_MEASURING waits for the prediction) | → PH_MEASURING (loop back to verify) |
 | EC_FEEDING         | Sum of pump on-times (dose / flow rate + 200 ms each) | → EC_MIXING (mother mix → IDLE) |
 | EC_MIXING          | 300 s; without the preset's air pump × `no_air_pump_settle_factor` (max 20 min) | → EC_MEASURING |

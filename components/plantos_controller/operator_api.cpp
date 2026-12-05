@@ -3,6 +3,7 @@
 // the logic and the logging live here and actuator commands go Controller -> SafetyGate -> HAL.
 // Part of PlantOSController (declared in controller.h).
 #include "controller.h"
+#include "dosing_math.h"
 #include "esphome/components/plantos_hal/hal.h"
 #include "esphome/components/actuator_safety_gate/ActuatorSafetyGate.h"
 #include "esphome/components/calendar_manager/CalendarManager.h"
@@ -145,7 +146,144 @@ void PlantOSController::startValveTest() {
     startActuatorTest(WATER_VALVE, 3000, 10);
 }
 
+void PlantOSController::startAcidPulseTest(int which) {
+    if (which < 0 || which > 1) return;
+    if (acid_pulse_test_.which >= 0) {
+        ESP_LOGW(TAG, "Acid pulse test already running");
+        return;
+    }
+    switch (current_state_) {
+        case ControllerState::IDLE:
+        case ControllerState::PAUSE:
+        case ControllerState::SHUTDOWN: break;
+        default:
+            ESP_LOGW(TAG, "Acid pulse test refused in %s (IDLE, PAUSE or SHUTDOWN only)", getStateAsString().c_str());
+            return;
+    }
+    if (!actuatorAvailable(ACID_PUMP, "Acid pulse test")) return;
+    acid_pulse_test_ = AcidPulseTest{};
+    acid_pulse_test_.which = which;
+    acid_pulse_test_.left = ACID_PULSES;
+    acid_pulse_test_.t_ms = esphome::millis() - ACID_PULSE_PAUSE_MS;  // first pulse right away
+    ESP_LOGW(TAG, "Acid pulse test: %u pulses of %.1f s at %.0f%% PWM - acid hose into a measuring cylinder, "
+             "enter the total volume afterwards", (unsigned)ACID_PULSES, ACID_PULSE_MS[which] / 1000.0f,
+             hal_ ? hal_->getPumpConfig(ACID_PUMP).pwm_intensity * 100.0f : 0.0f);
+}
+
+void PlantOSController::updateAcidPulseTest() {
+    AcidPulseTest &t = acid_pulse_test_;
+    if (t.which < 0) return;
+    const uint32_t now = esphome::millis();
+    if (t.on) {
+        if (now - t.t_ms < ACID_PULSE_MS[t.which]) return;
+        requestPump(ACID_PUMP, false, 0);
+        const uint32_t ran = esphome::millis() - t.t_ms;
+        t.on = false;
+        t.sum_on_ms += ran;
+        t.done++;
+        t.t_ms = now;
+        if (t.done == ACID_PULSES) {
+            acid_pulse_avg_s_[t.which] = t.sum_on_ms / 1000.0f / ACID_PULSES;
+            acid_pulse_ml_[t.which] = 0.0f;  // a new run needs a new volume
+            ESP_LOGI(TAG, "Acid pulse test %.1f s done: %u pulses, %.3f s each on average - enter the volume",
+                     ACID_PULSE_MS[t.which] / 1000.0f, (unsigned)ACID_PULSES, acid_pulse_avg_s_[t.which]);
+            t = AcidPulseTest{};
+        }
+        return;
+    }
+    if (now - t.t_ms < ACID_PULSE_PAUSE_MS) return;
+    if (!requestPump(ACID_PUMP, true, 2)) {
+        ESP_LOGW(TAG, "Acid pulse test aborted: pump rejected by the safety gate");
+        t = AcidPulseTest{};
+        return;
+    }
+    t.on = true;
+    t.t_ms = esphome::millis();
+}
+
+void PlantOSController::setAcidPulseVolume(int which, float ml) {
+    if (which < 0 || which > 1 || !(ml >= 0.0f)) return;
+    acid_pulse_ml_[which] = ml;
+    if (ml > 0.0f) ESP_LOGI(TAG, "Acid pulse test %.1f s: %.2f mL entered", ACID_PULSE_MS[which] / 1000.0f, ml);
+}
+
+void PlantOSController::applyAcidPulseCalibration() {
+    char buf[160];
+    if (acid_pulse_avg_s_[0] <= 0.0f || acid_pulse_avg_s_[1] <= 0.0f) {
+        acid_cal_result_ = "Run both pulse tests first (0.3 s and 1 s)";
+    } else if (acid_pulse_ml_[0] <= 0.0f || acid_pulse_ml_[1] <= 0.0f) {
+        acid_cal_result_ = "Enter both measured volumes first";
+    } else {
+        const auto c = dosing_math::pulseCalibration(acid_pulse_avg_s_[0], acid_pulse_ml_[0] / ACID_PULSES,
+                                                     acid_pulse_avg_s_[1], acid_pulse_ml_[1] / ACID_PULSES);
+        if (!c.ok) {
+            snprintf(buf, sizeof(buf), "Not saved: %s (%.2f mL in 10 x %.3f s, %.2f mL in 10 x %.3f s)", c.error,
+                     acid_pulse_ml_[0], acid_pulse_avg_s_[0], acid_pulse_ml_[1], acid_pulse_avg_s_[1]);
+            acid_cal_result_ = buf;
+        } else {
+            const float old_flow = acidFlowMlS(), old_dead = acid_dead_s_;
+            const float pwm = hal_ ? hal_->getPumpConfig(ACID_PUMP).pwm_intensity : 1.0f;
+            if (hal_) hal_->setPumpConfig(ACID_PUMP, c.flow_ml_s, pwm);
+            acid_dead_s_ = c.dead_s;
+            acid_cal_pwm_ = pwm;
+            if (psm_) {
+                psm_->saveFloat("AcidFlow", c.flow_ml_s);
+                psm_->saveFloat("AcidDead", c.dead_s);
+                psm_->saveFloat("AcidCalPwm", pwm);
+            }
+            ESP_LOGI(TAG, "Acid pump calibrated: %.3f -> %.3f mL/s, dead time %.3f -> %.3f s at %.0f%% PWM "
+                     "(10 x %.3f s = %.2f mL, 10 x %.3f s = %.2f mL)", old_flow, c.flow_ml_s, old_dead, c.dead_s,
+                     pwm * 100.0f, acid_pulse_avg_s_[0], acid_pulse_ml_[0], acid_pulse_avg_s_[1], acid_pulse_ml_[1]);
+            int n = snprintf(buf, sizeof(buf), "Saved: %.3f mL/s, dead time %.3f s at %.0f%% PWM", c.flow_ml_s,
+                             c.dead_s, pwm * 100.0f);
+            if (hal_ && hal_->hasTime() && n > 0 && n < (int)sizeof(buf)) {
+                time_t now = static_cast<time_t>(hal_->getCurrentTimestamp());
+                struct tm tm_buf;
+                localtime_r(&now, &tm_buf);
+                snprintf(buf + n, sizeof(buf) - n, " (%02d.%02d. %02d:%02d)", tm_buf.tm_mday, tm_buf.tm_mon + 1,
+                         tm_buf.tm_hour, tm_buf.tm_min);
+            }
+            acid_cal_result_ = buf;
+            acid_pulse_avg_s_[0] = acid_pulse_avg_s_[1] = 0.0f;
+            acid_pulse_ml_[0] = acid_pulse_ml_[1] = 0.0f;
+        }
+    }
+    ESP_LOGI(TAG, "Acid pulse calibration: %s", acid_cal_result_.c_str());
+}
+
+std::string PlantOSController::acidPumpCalibrationText() const {
+    char buf[200];
+    const auto &t = acid_pulse_test_;
+    if (t.which >= 0) {
+        snprintf(buf, sizeof(buf), "Pulse test %.1f s: pulse %u of %u - hose into the measuring cylinder",
+                 ACID_PULSE_MS[t.which] / 1000.0f, (unsigned)(t.done + (t.on ? 1 : 0)), (unsigned)ACID_PULSES);
+        return buf;
+    }
+    if (acid_pulse_avg_s_[0] > 0.0f || acid_pulse_avg_s_[1] > 0.0f) {
+        auto part = [&](int i, char *out, size_t len) {
+            if (acid_pulse_avg_s_[i] <= 0.0f) snprintf(out, len, "%.1f s: not run", ACID_PULSE_MS[i] / 1000.0f);
+            else if (acid_pulse_ml_[i] <= 0.0f) snprintf(out, len, "%.1f s: done, enter the volume", ACID_PULSE_MS[i] / 1000.0f);
+            else snprintf(out, len, "%.1f s: %.2f mL", ACID_PULSE_MS[i] / 1000.0f, acid_pulse_ml_[i]);
+        };
+        char a[48], b[48];
+        part(0, a, sizeof(a));
+        part(1, b, sizeof(b));
+        snprintf(buf, sizeof(buf), "%s | %s%s", a, b,
+                 acid_pulse_ml_[0] > 0.0f && acid_pulse_ml_[1] > 0.0f ? " - press Apply" : "");
+        return buf;
+    }
+    if (!acid_cal_result_.empty()) return acid_cal_result_;
+    if (acid_cal_pwm_ >= 0.0f) {
+        snprintf(buf, sizeof(buf), "%.3f mL/s, dead time %.3f s at %.0f%% PWM", acidFlowMlS(), acid_dead_s_,
+                 acid_cal_pwm_ * 100.0f);
+    } else {
+        snprintf(buf, sizeof(buf), "Not pulse-calibrated: %.3f mL/s (YAML), dead time 0", acidFlowMlS());
+    }
+    return buf;
+}
+
 void PlantOSController::updateActuatorTests() {
+    updateAcidPulseTest();
     uint32_t now = esphome::millis();
     for (auto& t : actuator_tests_) {
         if (t.id && now - t.start_ms >= t.run_ms) {
@@ -158,6 +296,10 @@ void PlantOSController::updateActuatorTests() {
 
 void PlantOSController::cancelActuatorTests() {
     // Called from turnOffAllPumps(), which switches everything off except the grow light
+    if (acid_pulse_test_.which >= 0) {
+        acid_pulse_test_ = AcidPulseTest{};
+        ESP_LOGW(TAG, "Acid pulse test cancelled (all pumps off)");
+    }
     for (auto& t : actuator_tests_) {
         if (t.id && strcmp(t.id, "GrowLight") != 0) t = ActuatorTest{};
     }

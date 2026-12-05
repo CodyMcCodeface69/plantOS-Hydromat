@@ -94,7 +94,7 @@ Layer 3  plantos_hal          ONLY place touching hardware: GPIO/PWM outputs, se
 | `GrowLight` | Shelly socket 3 | HTTP |
 
 Max durations are set under `actuator_safety_gate: max_durations:`; the PWM sliders are bound through `plantos_hal: pump_*_pwm_number:`.
-Pump flow rates (mL/s) are configured in the `plantos_hal:` block; tank volumes come from the active preset.
+Pump flow rates (mL/s) are configured in the `plantos_hal:` block; the acid pump's flow and dead time are overridden by its pulse calibration (NVS `AcidFlow`/`AcidDead`, web UI "Acid Pulse Test"); tank volumes come from the active preset.
 
 ### Sensors and pins
 

@@ -47,6 +47,14 @@ code on 2026-11-14 (`controller.h`, `controller.cpp`, `plantOS.yaml`).
 - So PH_MEASURING predicts `end` with the preset's learned τ1/τ2 (three linear unknowns) and trusts it
   once it holds still for a minute; replayed on the three doses: 9.4 min → 6.42 (end 6.39), 18 min →
   6.58 (end 6.78, errs low = safe), 17 min → 4.79. A free four-parameter fit needs 25–30 min of data.
+- Acid pump: run time = mL / flow + dead time, and the mL counted for K come from the measured run time.
+  The flow (2.35 mL/s from 10 s at 100 %) does not tell what a 0.2-1 s pulse delivers: the motor start
+  costs a fixed part. The pulse calibration (10 x 0.3 s and 10 x 1 s into a measuring cylinder, web UI
+  group Actuators) gives flow and dead time: flow = (V2 − V1) / (t2 − t1), dead = t1 − V1 / flow per pulse.
+  Until 05.12.2026 the pump ran 200 ms longer than the dose (0.5 mL → 0.97 mL), K was learned with the
+  planned mL, so about 20-30 % too low. A lower PWM for small doses would need its own cylinder calibration
+  (the pH response cannot tell flow from buffering); only if the pulse calibration shows short pulses are
+  unreliable.
 - K and τ1/τ2 are learned only from the full curve: the settle watch records 60 min after the last dose
   and fits τ1/τ2 on a grid (FSMINFO.md "pH settle watch").
 - After dosing the tank is left to mix, then pH is measured again, for at most 5 attempts.

@@ -31,6 +31,19 @@ struct KUpdate {
 KUpdate phKUpdate(float ml_total, float ph_delta, float tank_L, float k_current,
                   float alpha, float k_min, float k_max);
 
+/// Pump pulse model of a dosing pump: mL = flow x (run time - dead time). The dead time is what a
+/// short pulse loses to the motor starting (and the hose); calibrated with two pulse lengths.
+float pulseRunS(float ml, float flow_ml_s, float dead_s);
+float pulseVolumeMl(float run_s, float flow_ml_s, float dead_s);
+struct PulseCal {
+    bool ok{false};
+    float flow_ml_s{0.0f};
+    float dead_s{0.0f};
+    const char *error{""};
+};
+/// From the volume of ONE pulse of t1 and of t2 seconds (t2 > t1).
+PulseCal pulseCalibration(float t1_s, float v1_ml, float t2_s, float v2_ml);
+
 /// Trimmed mean (robustAverage) of the last `n` readings (all of them when there are fewer).
 float robustAverageLast(const std::vector<float> &readings, size_t n);
 

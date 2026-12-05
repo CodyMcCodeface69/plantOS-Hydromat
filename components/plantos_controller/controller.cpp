@@ -73,6 +73,7 @@ void PlantOSController::setup() {
         // Load adaptive pH K-factor from NVS
         // Load the active preset's pH K-factor from NVS (ph_control.cpp)
         loadPhKForActivePreset();
+        loadAcidPumpCalibration();
 
         // Load adaptive EC K-factor from NVS
         ec_K_feed_ = psm_->loadFloat(NVS_KEY_EC_K, EC_K_DEFAULT);

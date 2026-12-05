@@ -703,6 +703,16 @@ text_sensor:
       sorting_weight: 199
 
   - platform: template
+    name: "Acid Pump Calibration"
+    icon: "mdi:water-pump"
+    lambda: |-
+      return id(unified_controller)->acidPumpCalibrationText();
+    update_interval: 2s
+    web_server:
+      sorting_group_id: sg_actuators
+      sorting_weight: 221
+
+  - platform: template
     name: "Uptime"
     id: uptime_text
     web_server:
@@ -1101,6 +1111,35 @@ button:
       sorting_weight: 220
     on_press:
       - lambda: id(unified_controller)->startPumpDoseTest("AcidPump", 20.0f);
+
+  # Acid pump pulse calibration (flow + dead time of short pulses, NVS): run both tests into a
+  # measuring cylinder, enter the two volumes below, then Apply. Status: "Acid Pump Calibration".
+  - platform: template
+    name: "Acid Pulse Test: 10 x 0.3 s"
+    icon: "mdi:water-pump"
+    web_server:
+      sorting_group_id: sg_actuators
+      sorting_weight: 222
+    on_press:
+      - lambda: id(unified_controller)->startAcidPulseTest(0);
+
+  - platform: template
+    name: "Acid Pulse Test: 10 x 1 s"
+    icon: "mdi:water-pump"
+    web_server:
+      sorting_group_id: sg_actuators
+      sorting_weight: 224
+    on_press:
+      - lambda: id(unified_controller)->startAcidPulseTest(1);
+
+  - platform: template
+    name: "Acid Pulse Calibration: Apply"
+    icon: "mdi:content-save"
+    web_server:
+      sorting_group_id: sg_actuators
+      sorting_weight: 228
+    on_press:
+      - lambda: id(unified_controller)->applyAcidPulseCalibration();
 
   - platform: template
     name: "Test Micro Pump (2cl = 20mL)"
@@ -2100,6 +2139,39 @@ switch:
       - script.execute: refresh_preset_ui
 
 number:
+  # Measured volumes of the acid pulse tests (all 10 pulses), see "Acid Pulse Test" buttons
+  - platform: template
+    name: "Acid Pulse Volume 10 x 0.3 s"
+    icon: "mdi:beaker-outline"
+    web_server:
+      sorting_group_id: sg_actuators
+      sorting_weight: 225
+    optimistic: true
+    min_value: 0
+    max_value: 60
+    step: 0.1
+    initial_value: 0
+    unit_of_measurement: "mL"
+    mode: box
+    on_value:
+      - lambda: id(unified_controller)->setAcidPulseVolume(0, x);
+
+  - platform: template
+    name: "Acid Pulse Volume 10 x 1 s"
+    icon: "mdi:beaker-outline"
+    web_server:
+      sorting_group_id: sg_actuators
+      sorting_weight: 226
+    optimistic: true
+    min_value: 0
+    max_value: 100
+    step: 0.1
+    initial_value: 0
+    unit_of_measurement: "mL"
+    mode: box
+    on_value:
+      - lambda: id(unified_controller)->setAcidPulseVolume(1, x);
+
   # === EC Target Multiplier ===
   - platform: template
     id: ec_target_multiplier_slider

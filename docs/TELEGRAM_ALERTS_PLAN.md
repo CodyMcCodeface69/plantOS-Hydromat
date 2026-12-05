@@ -200,3 +200,14 @@ Original plan:
    temperature 15–28 °C.
 3. Quiet hours 23:00–07:00 for warnings: yes / other times?
 4. Daily summary at 09:00: yes / no?
+
+## PAUSE (since 2026-12-05)
+
+PAUSE is the probe-cleaning / maintenance state. While the firmware is in PAUSE, or in a pH/EC
+calibration started from PAUSE (it returns to PAUSE), `plantos-alerts` sends nothing: no vitals rules
+(their conditions are not even counted), no firmware alerts, no reminders. Instead:
+`⏸️ Hydromat in PAUSE: Alerts stumm…` on entry, `⏸️ Hydromat seit X in PAUSE…` every hour (not in
+quiet hours 23-07), `▶️ PAUSE beendet nach X` on exit. After the pause the vitals rules count from zero
+and firmware alerts that are still active are sent. State comes from the firmware's `State A -> B`
+log lines (`rules.py` `_pause_follow`, kelso commit `c8f8abb`).
+

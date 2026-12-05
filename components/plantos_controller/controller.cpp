@@ -691,7 +691,9 @@ bool PlantOSController::canStart(Operation op, const char **reason) const {
         *reason = "night mode";
         return false;
     }
-    if (current_state_ != ControllerState::IDLE) {
+    // PAUSE is for probe cleaning: the calibrations may start there (and return to PAUSE).
+    const bool calibration = op == Operation::PH_CALIBRATION || op == Operation::EC_CALIBRATION;
+    if (current_state_ != ControllerState::IDLE && !(calibration && current_state_ == ControllerState::PAUSE)) {
         *reason = "busy";
         return false;
     }
@@ -779,6 +781,7 @@ void PlantOSController::startPhCalibration() {
     ESP_LOGI(TAG, "Starting 3-point pH calibration: 7.00 -> 4.00 -> 10.01, follow the 'pH Calibration' text");
 
     // No verbose UART logging: it buried the prompts (2026-12-05). The text sensor shows progress.
+    calib_return_state_ = current_state_ == ControllerState::PAUSE ? ControllerState::PAUSE : ControllerState::IDLE;
     calib_step_ = CalibrationStep::MID_PROMPT;
     calib_step_start_time_ = esphome::millis();
     calib_points_done_ = 0;
@@ -896,6 +899,7 @@ void PlantOSController::startEcCalibration() {
     }
 
     ESP_LOGI(TAG, "Starting EC calibration (target %.1f uS/cm)", ec_calib_target_);
+    calib_return_state_ = current_state_ == ControllerState::PAUSE ? ControllerState::PAUSE : ControllerState::IDLE;
     ec_calib_step_ = ECCalibStep::RINSE_PROMPT;
     ec_calib_step_start_time_ = hal_->getSystemTime();
     ec_calib_readings_.clear();
@@ -942,6 +946,7 @@ void PlantOSController::setToIdle() {
         if (psm_) {
             psm_->clearEvent();
         }
+        resetSensorHistory();  // probes may have been cleaned / out of the tank
         transitionTo(ControllerState::IDLE);
     } else {
         ESP_LOGW(TAG, "Resume ignored: not in SHUTDOWN/PAUSE (state %s)", stateName(current_state_));

@@ -629,12 +629,12 @@ void PlantOSController::handleEcCalibrating() {
                 psm_->saveInt32(NVS_KEY_EC_CALIB_TS, (int32_t)last_ec_calibration_ts_);
             }
             ESP_LOGI(TAG, "EC calibration complete");
-            transitionTo(ControllerState::IDLE);
+            transitionTo(calib_return_state_);  // back to PAUSE when started there
             break;
 
         case ECCalibStep::IDLE:
             // Should not happen in this state
-            transitionTo(ControllerState::IDLE);
+            transitionTo(calib_return_state_);
             break;
     }
 }

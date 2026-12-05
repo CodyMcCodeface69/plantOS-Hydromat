@@ -466,7 +466,7 @@ FEED OPERATION (complete sequence: Fill → Nutrients → pH)
 | INIT               | - None (LED only: Red→Yellow→Green)<br>- At 3 s: PSM recovery may switch WaterValve / WastewaterPump OFF (table "PSM Events") |
 | IDLE               | - None (LED only: Breathing Green) |
 | SHUTDOWN           | - Turn OFF all actuators (emergency safety) |
-| PAUSE              | - Maintain current actuator states (no changes) |
+| PAUSE              | - Maintain current actuator states (no changes). Meant for probe cleaning: pH and EC calibration may start from PAUSE and return to PAUSE (`calib_return_state_`); no health checks, no acid leak trend. `plantos-alerts` (kelso) sends no alerts while PAUSE (or a calibration started from it) lasts, only an hourly "still in PAUSE" reminder (not 23-7) |
 | ERROR              | - Turn OFF all pumps (safety) |
 | PH_PROCESSING      | - None (read pH sensor only) |
 | PH_MEASURING       | - Turn OFF all pumps (for accurate pH reading) |
@@ -532,8 +532,8 @@ Every `start*()` below also needs the functions of the active preset (see "Prese
 | PUBLIC METHOD              | PRECONDITION       | TRANSITION TO        | DESCRIPTION |
 |---------------------------|--------------------|----------------------|-------------|
 | startPhCorrection()        | Must be in IDLE    | PH_MEASURING         | Manual pH correction (web UI button)<br>**Blocked in NIGHT state** |
-| startPhCalibration()       | Must be in IDLE    | PH_CALIBRATING       | 3-point sensor calibration (web UI) |
-| startEcCalibration()       | Must be in IDLE<br>EC sensor must have value | EC_CALIBRATING | Single-point EC calibration (1413 uS/cm, web UI) |
+| startPhCalibration()       | IDLE or PAUSE      | PH_CALIBRATING       | 3-point sensor calibration (web UI); ends in the state it started from |
+| startEcCalibration()       | IDLE or PAUSE<br>EC sensor must have value | EC_CALIBRATING | Single-point EC calibration (1413 uS/cm, web UI) |
 | setEcCalibrationTarget(x)  | Any state          | (no transition)      | Set target uS/cm for EC calibration (default: 1413) |
 | resetEcCalibration()       | Any state          | (no transition)      | Reset EC factor to 1.0 (factory default) |
 | startFeeding()             | Must be in IDLE    | FEEDING → EC_FEEDING | Manual EC-dependent nutrient dosing (web UI button)<br>Doses in installments of (calendar_total × multiplier) / 5<br>Loops via EC_MIXING → EC_MEASURING until EC target reached (max 20 installments)<br>Falls back to single-pass if no EC target configured<br>**Blocked in NIGHT state** |
@@ -546,7 +546,7 @@ Every `start*()` below also needs the functions of the active preset (see "Prese
 | startReservoirChange()     | Must be in IDLE<br>Shelly integration enabled | WATER_EMPTYING       | Drain → FEED_FILLING → FEEDING → pH correction (total tank volume)<br>**Rejected with error if Shelly integration disabled**<br>**Blocked in NIGHT state** |
 | setToShutdown()            | Any state          | SHUTDOWN             | Emergency shutdown (persists) |
 | setToPause()               | Any state          | PAUSE                | Pause system (persists) |
-| setToIdle()                | SHUTDOWN or PAUSE  | IDLE                 | Resume from SHUTDOWN/PAUSE |
+| setToIdle()                | SHUTDOWN or PAUSE  | IDLE                 | Resume from SHUTDOWN/PAUSE. Forgets the sensor history (`resetSensorHistory()`: plausibility jump base, live pH counters, acid leak window) |
 | resetToInit()              | Any state          | INIT                 | Reset to boot sequence |
 
 ### Automatic Triggers

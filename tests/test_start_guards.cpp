@@ -1,3 +1,4 @@
+#include <string>
 // Start guards of the public API (start*()): which state and hardware each start needs,
 // and the state it enters. Real code under test: PlantOSController::start*() / canStart().
 #include <functional>
@@ -45,10 +46,45 @@ TEST(start_guards, night_and_busy_states_refuse_every_operation) {
       ControllerFixture f;
       f.force_state(s);
       c.start(f.ctrl);
+      const bool calibration = std::string(c.name) == "ph_calibration" || std::string(c.name) == "ec_calibration";
+      if (s == ControllerState::PAUSE && calibration) {
+        CHECK_EQ(f.ctrl.getCurrentState(), c.target);  // PAUSE = probe cleaning: calibrations allowed
+        continue;
+      }
       CHECK_EQ(f.ctrl.getCurrentState(), s);
       CHECK(!f.ctrl.auto_ph_correction_pending_);
     }
   }
+}
+
+TEST(start_guards, calibration_from_pause_returns_to_pause) {
+  ControllerFixture f;
+  f.force_state(ControllerState::PAUSE);
+  f.ctrl.startPhCalibration();
+  CHECK_EQ(f.ctrl.getCurrentState(), ControllerState::PH_CALIBRATING);
+  f.ctrl.cancelPhCalibration();
+  CHECK_EQ(f.ctrl.getCurrentState(), ControllerState::PAUSE);
+
+  f.force_state(ControllerState::IDLE);  // from IDLE it still ends in IDLE
+  f.ctrl.startPhCalibration();
+  f.ctrl.cancelPhCalibration();
+  CHECK_EQ(f.ctrl.getCurrentState(), ControllerState::IDLE);
+}
+
+TEST(start_guards, resume_from_pause_forgets_sensor_history) {
+  // Probe cleaning: EC 1118 before, 1736 after. No EC jump alert for that step.
+  ControllerFixture f;
+  f.ctrl.last_ec_plausibility_value_ = 1118.0f;
+  f.ctrl.last_ph_plausibility_value_ = 5.6f;
+  f.ctrl.last_ph_plausibility_time_ = 12345;
+  f.force_state(ControllerState::PAUSE);
+  f.ctrl.setToIdle();
+  CHECK_EQ(f.ctrl.getCurrentState(), ControllerState::IDLE);
+  CHECK_EQ(f.ctrl.last_ec_plausibility_value_, -1.0f);
+  CHECK_EQ(f.ctrl.last_ph_plausibility_time_, 0);
+  f.hal.ec = 1736.0f;
+  f.ctrl.checkSensorPlausibility();
+  CHECK(!f.ctrl.alerts().isActive("EC_PLAUSIBILITY"));
 }
 
 TEST(start_guards, hardware_requirements) {

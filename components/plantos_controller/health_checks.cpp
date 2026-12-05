@@ -169,6 +169,15 @@ void PlantOSController::checkSensorPlausibility() {
     }
 }
 
+void PlantOSController::resetSensorHistory() {
+    last_ph_plausibility_value_ = 0.0f;
+    last_ph_plausibility_time_ = 0;
+    last_ec_plausibility_value_ = -1.0f;  // no EC jump alert between before and after cleaning
+    ph_live_ok_checks_ = 0;
+    ph_live_above_min_checks_ = 0;
+    acid_leak_window_.reset();
+}
+
 void PlantOSController::checkPhAlertsFromLiveValue(float ph) {
     // PH_CRITICAL / PH_TOO_LOW are raised by a correction cycle and used to wait for the next cycle's
     // measurement to clear. After a manual fix (water fill, base) the live pH resolves them: 10 checks
@@ -220,8 +229,8 @@ void PlantOSController::updateAcidLeakCheck() {
         acid_leak_window_.reset();
         return;
     }
-    if (current_state_ == ControllerState::PH_CALIBRATING) {
-        acid_leak_window_.reset();  // probe in buffer solution, then a new offset
+    if (current_state_ == ControllerState::PH_CALIBRATING || current_state_ == ControllerState::PAUSE) {
+        acid_leak_window_.reset();  // probe in buffer solution / being cleaned, then a new offset
         return;
     }
     // Sample only while nothing runs (IDLE, NIGHT). The 2-hourly pH check passes through

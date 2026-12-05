@@ -823,6 +823,7 @@ private:
     CalibrationStep calib_step_{CalibrationStep::IDLE};
     uint32_t calib_step_start_time_{0};          // Time when calibration step started
     bool calib_confirmed_{false};                // operator pressed "Next" for the current prompt
+    ControllerState calib_return_state_{ControllerState::IDLE};  // IDLE, or PAUSE when started from PAUSE (probe cleaning)
     float calib_last_reading_{0.0f};             // latest calibration reading (progress text)
     float calib_stable_mean_{0.0f};              // mean of the last 3 batches once stable
     uint8_t calib_points_done_{0};               // calibration commands accepted in this run
@@ -934,6 +935,8 @@ private:
     void finishPhCalibration();
     /// Leaving PH_CALIBRATING by any path (transitionTo): verbose off, note an unfinished run
     void onLeavePhCalibration(const char *reason);
+    /// Forget pre-pause sensor history (plausibility jumps, pH trend): probes were out / cleaned
+    void resetSensorHistory();
 
     /**
      * Send current water temperature compensation to pH sensor

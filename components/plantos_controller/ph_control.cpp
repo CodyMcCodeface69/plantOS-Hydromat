@@ -561,7 +561,7 @@ void PlantOSController::handlePhCalibrating() {
                          (unsigned)(CALIB_CONFIRM_TIMEOUT_MS / 60000));
                 onLeavePhCalibration("no 'Next' within 30 min");
                 if (psm_) psm_->clearEvent();
-                transitionTo(ControllerState::IDLE);
+                transitionTo(calib_return_state_);
             }
             break;
 
@@ -696,7 +696,7 @@ void PlantOSController::finishPhCalibration() {
     }
 
     calib_step_ = CalibrationStep::IDLE;
-    transitionTo(ControllerState::IDLE);
+    transitionTo(calib_return_state_);  // back to PAUSE when started there
 }
 
 void PlantOSController::onLeavePhCalibration(const char *reason) {

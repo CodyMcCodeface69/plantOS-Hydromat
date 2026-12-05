@@ -53,7 +53,7 @@ void PlantOSController::cancelPhCalibration() {
     }
     onLeavePhCalibration("cancelled by operator");
     if (psm_) psm_->clearEvent();
-    transitionTo(ControllerState::IDLE);
+    transitionTo(calib_return_state_);
 }
 
 std::string PlantOSController::phCalibrationText() const {

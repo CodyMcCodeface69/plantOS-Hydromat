@@ -1234,10 +1234,10 @@ plantos_controller:
   # Status report: "Print Status Report" button; periodic every 60 s only via the debug
   # switch "System Status Reports" (off at boot).
 
-  # pH Dosing K-Factor
-  # dose_ml = (current_pH - 5.85) × tank_L × K
-  # Increase if pH corrections are too small; decrease if overdosing.
-  # The EMA learning will refine this value automatically over time.
+  # pH Dosing K-Factor: start value when NVS has no valid K (range 0.05-2.0)
+  # dose_ml = (current_pH - 5.85) × tank_L × K × 0.6, capped at 0.5 mL/L and 10 mL per attempt
+  # Low on purpose: a too-low K only means more attempts, a too-high K overshoots (no base pump).
+  # The EMA learning refines K; measured 2026-12-05 in the Mutter tank: ~0.9.
   ph_k_factor: 0.25
 
   # Runtime presets (FSMINFO.md "Presets"). The active preset is chosen in the web UI ("Preset"
@@ -2164,7 +2164,9 @@ number:
       - lambda: id(unified_controller)->setAutoReservoirChangeDay((uint8_t) x);
 
   # === pH K-Factor ===
-  # Acid dose aggressiveness: dose = pH_delta x tank_L x K
+  # Acid dose aggressiveness: dose = pH_delta x tank_L x K x 0.6 (mL per pH per L)
+  # The controller owns K (NVS key PhK, saved on every change); the slider only shows and sets it.
+  # Range = PH_K_MIN/PH_K_MAX in controller.h.
   - platform: template
     id: ph_k_factor_slider
     name: "pH K-Factor"
@@ -2172,13 +2174,12 @@ number:
     web_server:
       sorting_group_id: sg_controller_settings
       sorting_weight: 150
-    min_value: 0.01
-    max_value: 5.00
-    step: 0.005
+    min_value: 0.05
+    max_value: 2.00
+    step: 0.01
     mode: slider
-    optimistic: true
-    initial_value: 0.25
-    restore_value: true
+    lambda: 'return id(unified_controller)->get_ph_k_factor();'
+    update_interval: 60s
     set_action:
       - lambda: id(unified_controller)->set_ph_k_factor(x);
 

@@ -71,7 +71,25 @@ void PlantOSController::setup() {
         auto_ph_correction_enabled_ = psm_->loadState(NVS_KEY_AUTO_PH_CORR, true);
 
         // Load adaptive pH K-factor from NVS
-        ph_K_ = psm_->loadFloat(NVS_KEY_PH_K, 0.07f);
+        // Load adaptive pH K-factor from NVS; a missing or out-of-range value falls back to the YAML default
+        {
+            float k = psm_->loadFloat(NVS_KEY_PH_K, -1.0f);
+            if (k < 0.0f) {
+                ph_K_ = ph_K_default_;
+            } else if (!(k >= PH_K_MIN && k <= PH_K_MAX)) {
+                ESP_LOGW(TAG, "pH K %.4f in NVS outside %.2f-%.2f - using default %.4f", k, PH_K_MIN, PH_K_MAX,
+                         ph_K_default_);
+                char msg[96];
+                snprintf(msg, sizeof(msg), "pH K %.2f was outside %.2f-%.2f, reset to %.2f - check the slider",
+                         k, PH_K_MIN, PH_K_MAX, ph_K_default_);
+                alerts().raise("PH_K_OUT_OF_RANGE", msg);
+                ph_K_ = ph_K_default_;
+                psm_->saveFloat(NVS_KEY_PH_K, ph_K_);
+            } else {
+                ph_K_ = k;
+            }
+            if (ph_k_update_callback_) ph_k_update_callback_(ph_K_);  // slider shows the K in use
+        }
 
         // Load adaptive EC K-factor from NVS
         ec_K_feed_ = psm_->loadFloat(NVS_KEY_EC_K, EC_K_DEFAULT);

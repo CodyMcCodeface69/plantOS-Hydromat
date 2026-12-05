@@ -135,7 +135,13 @@ TEST(dosing_math, acid_dose_and_clamp) {
   CHECK_NEAR(dosing_math::acidDoseMl(5.0f, 50.0f, 0.1f, 0.5f, 10.0f), 10.0f, 1e-6);  // 25 -> max
 }
 
-TEST(dosing_math, ph_k_update_clamps_observed_only) {
+TEST(dosing_math, acid_max_dose_scales_with_tank) {
+  CHECK_NEAR(dosing_math::acidMaxDoseMl(5.5f, 0.5f, 0.5f, 10.0f), 2.75f, 1e-5);   // Mutter tank
+  CHECK_NEAR(dosing_math::acidMaxDoseMl(27.4f, 0.5f, 0.5f, 10.0f), 10.0f, 1e-6);  // 13.7 -> absolute cap
+  CHECK_NEAR(dosing_math::acidMaxDoseMl(0.5f, 0.5f, 0.5f, 10.0f), 0.5f, 1e-6);    // never below min dose
+}
+
+TEST(dosing_math, ph_k_update_clamps_observed_and_result) {
   auto k = dosing_math::phKUpdate(2.0f, 0.5f, 20.0f, 0.1f, 0.2f, 0.01f, 0.5f);
   CHECK_NEAR(k.observed, 0.2f, 1e-6);   // 2 / (0.5*20)
   CHECK_NEAR(k.updated, 0.12f, 1e-6);   // 0.2*0.2 + 0.8*0.1
@@ -143,7 +149,7 @@ TEST(dosing_math, ph_k_update_clamps_observed_only) {
   CHECK_NEAR(k.observed, 0.15f, 1e-6);
   CHECK_NEAR(k.updated, 0.11f, 1e-6);   // 0.2*0.15 + 0.8*0.1
   k = dosing_math::phKUpdate(2.0f, 0.5f, 20.0f, 1.0f, 0.2f, 0.01f, 0.5f);
-  CHECK_NEAR(k.updated, 0.84f, 1e-6);   // 0.2*0.2 + 0.8*1.0, above k_max and NOT clamped
+  CHECK_NEAR(k.updated, 0.5f, 1e-6);    // 0.2*0.2 + 0.8*1.0 = 0.84, clamped to k_max
 }
 
 TEST(dosing_math, ph_mixing_duration_raw) {

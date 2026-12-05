@@ -456,7 +456,7 @@ FEED OPERATION (complete sequence: Fill → Nutrients → pH)
 | ERROR              | - Turn OFF all pumps (safety) |
 | PH_PROCESSING      | - None (read pH sensor only) |
 | PH_MEASURING       | - Turn OFF all pumps (for accurate pH reading) |
-| PH_CALCULATING     | - None (calculation only) |
+| PH_CALCULATING     | - None (calculation only). Dose = (pH − 5.85) × L × K × 0.6, max 0.5 mL/L and 10 mL. Ends a dosed cycle with a K update: in range (α 0.2), below target_min = overshoot (α 0.5, **PH_OVERDOSE** + PH_TOO_LOW), max attempts (α 0.2, **PH_MAX_ATTEMPTS**) |
 | PH_INJECTING       | - Turn ON AcidPump (duration: calculated dose in mL → seconds)<br>- AirPump: **DISABLED** (test results showed no benefit; re-enable if mixing drift observed) |
 | PH_MIXING          | - Turn OFF AcidPump<br>- AirPump: **DISABLED** (same as above; cycling restore also commented out) |
 | PH_CALIBRATING     | - None (sensor calibration only, no actuators) |
@@ -582,8 +582,15 @@ All actuator commands flow through ActuatorSafetyGate which provides:
 - pH range checked in PH_CALCULATING before correction
 - Max 5 correction attempts before aborting to IDLE
 - **PH_TOO_LOW** alert raised when pH is below target_min and cannot be corrected (no base pump)
-  - Alert clears automatically when pH returns to within target range
-  - Triggered in PH_CALCULATING, persists until next successful pH correction cycle
+  - Triggered in PH_CALCULATING. Clears when a correction cycle finds pH in range, or in IDLE when the live
+    pH is ≥ target_min for 10 health checks in a row (1/min, `checkPhAlertsFromLiveValue()`)
+- **PH_OVERDOSE** raised together with PH_TOO_LOW when this cycle's acid caused it (start pH, end pH, mL, L,
+  K in use, K seen). Clears like PH_TOO_LOW.
+- **PH_CRITICAL** (live pH outside 5.0-7.5 during PH_MEASURING) also clears in IDLE after 10 good live checks
+  in a row (and drops the PSM `PH_CRITICAL` event)
+- **PH_MAX_ATTEMPTS** raised when 5 attempts did not reach the range; cleared by the next cycle in range
+- **PH_K_OUT_OF_RANGE** raised at boot when NVS `PhK` is outside 0.05-2.0 (then the YAML `ph_k_factor` is
+  used and saved); cleared when the operator sets K with the slider
 
 ## 3. Water Level Sensor Monitoring (3-Sensor System)
 

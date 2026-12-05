@@ -164,10 +164,10 @@ public:
         profile_.set_defaults(index, delta_l, total_l, mask);
     }
 
-    void set_ph_k_factor(float k) {
-        ph_K_ = k;
-        ESP_LOGI(TAG, "pH K-factor %.3f (dose = pH_delta x tank_L x K)", k);
-    }
+    /// YAML `ph_k_factor`: start value when NVS has no (valid) K; set before setup()
+    void set_ph_k_default(float k) { ph_K_default_ = k; ph_K_ = k; }
+    /// Web UI slider "pH K-Factor": clamps to [PH_K_MIN, PH_K_MAX], logs and saves to NVS (operator_api.cpp)
+    void set_ph_k_factor(float k);
     float get_ph_k_factor() const { return ph_K_; }
     void set_ph_k_update_callback(std::function<void(float)> cb) {
         ph_k_update_callback_ = std::move(cb);
@@ -757,11 +757,20 @@ private:
     void updateActuatorTests();
     void cancelActuatorTests();
     static constexpr float PH_K_EMA_ALPHA = 0.20f;
-    static constexpr float PH_K_MIN_CLAMP = 0.01f;
-    static constexpr float PH_K_MAX_CLAMP = 0.50f;
+    static constexpr float PH_K_OVERSHOOT_ALPHA = 0.50f;  // EMA weight when the dose overshot (pH below target)
+    // One K range for everything: learning, slider (plantOS.yaml), YAML default, NVS check at boot.
+    // Measured 2026-12-05 in the Mutter tank: K ~0.9-1.0 mL per (pH x L).
+    static constexpr float PH_K_MIN = 0.05f;
+    static constexpr float PH_K_MAX = 2.00f;
     static constexpr float PH_CORRECTION_TARGET = 5.85f;  // Biological target pH for injection
+    static constexpr float PH_DOSE_FRACTION = 0.6f;       // Dose only 60 % of the computed amount per attempt (rest in later attempts)
     static constexpr float PH_MIN_DOSE_ML = 0.5f;
-    static constexpr float PH_MAX_DOSE_ML = 10.0f;  // Raised from 5.0 for larger tank (27.4L delta); keep AcidPump max duration >= PH_MAX_DOSE_ML / pump_ph_flow_rate_ml_s
+    static constexpr float PH_MAX_DOSE_ML_PER_L = 0.5f;   // Per-attempt cap by tank size (5.5 L -> 2.75 mL)
+    static constexpr float PH_MAX_DOSE_ML = 10.0f;  // Absolute cap; keep AcidPump max duration >= PH_MAX_DOSE_ML / pump_ph_flow_rate_ml_s
+    float ph_K_default_{0.25f};                 // YAML ph_k_factor (NVS fallback)
+    uint8_t ph_live_ok_checks_{0};              // Consecutive 1-min IDLE checks with live pH in the safe range
+    uint8_t ph_live_above_min_checks_{0};       // ... with live pH >= calendar target_min
+    static constexpr uint8_t PH_LIVE_RESOLVE_CHECKS = 10;  // 10 min of good live pH resolves PH_CRITICAL / PH_TOO_LOW
     float ph_cycle_start_ph_{0.0f};             // pH before first injection in cycle
     float ph_cycle_total_ml_{0.0f};             // Total mL dosed in correction cycle
     bool ph_cycle_water_filled_{false};         // Guard: water fill happened during cycle
@@ -1077,7 +1086,13 @@ private:
      * @param ph_after pH after final measurement
      * @param ml_total Total mL of acid dosed in cycle
      */
-    void updatePhKFactor(float ph_before, float ph_after, float ml_total);
+    void updatePhKFactor(float ph_before, float ph_after, float ml_total, float alpha = PH_K_EMA_ALPHA);
+    /// Learn K from a dosed cycle that ends (in range, overshoot, max attempts); no-op without a dose
+    void learnPhKFromCycle(float alpha);
+    /// Live pH in IDLE: resolve PH_CRITICAL / PH_TOO_LOW / PH_OVERDOSE once it is good for 10 min (health_checks.cpp)
+    void checkPhAlertsFromLiveValue(float ph);
+    /// pH target range of the current calendar day (fallback PH_TARGET_MIN/MAX)
+    void phTargetRange(float &target_min, float &target_max) const;
 
     /**
      * Update adaptive EC K-factor after a completed feeding cycle

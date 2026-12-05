@@ -18,13 +18,16 @@ namespace dosing_math {
 /// The caller handles ph_delta <= 0 (no dose).
 float acidDoseMl(float ph_delta, float tank_L, float k, float min_ml, float max_ml);
 
+/// Per-attempt acid cap for a tank: per_l * tank_L, at least min_ml, at most abs_max_ml.
+float acidMaxDoseMl(float tank_L, float per_l, float min_ml, float abs_max_ml);
+
 /// Result of one K-factor learning step.
 struct KUpdate {
     float observed;  ///< K seen in this cycle, clamped to [k_min, k_max]
     float updated;   ///< new K after EMA smoothing
 };
 
-/// pH K-factor: observed = ml_total / (ph_delta * tank_L), clamped; updated = EMA (not clamped again).
+/// pH K-factor: observed = ml_total / (ph_delta * tank_L), clamped; updated = EMA, clamped to the same range.
 KUpdate phKUpdate(float ml_total, float ph_delta, float tank_L, float k_current,
                   float alpha, float k_min, float k_max);
 

@@ -49,6 +49,8 @@ const TypeInfo TYPES[] = {
     {"NO_PH_READINGS", "No pH Readings", C, false},
     {"PH_RANGE", "pH Out of Range", W, false},
     {"PH_MAX_ATTEMPTS", "pH Max Attempts", W, false},
+    {"PH_OVERDOSE", "pH Overdose", C, false},
+    {"PH_K_OUT_OF_RANGE", "pH K Out of Range", W, false},
     {"PH_PLAUSIBILITY", "pH Implausible", W, false},
     {"EC_PLAUSIBILITY", "EC Implausible", W, false},
     {"EC_HIGH", "EC High", W, false},

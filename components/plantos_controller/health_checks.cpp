@@ -130,6 +130,8 @@ void PlantOSController::checkSensorPlausibility() {
                 alerts().resolve("PH_PLAUSIBILITY");
             }
 
+            checkPhAlertsFromLiveValue(ph);
+
             // Update tracking values
             last_ph_plausibility_value_ = ph;
             last_ph_plausibility_time_ = hal_->hasTime() ? hal_->getCurrentTimestamp()
@@ -164,6 +166,38 @@ void PlantOSController::checkSensorPlausibility() {
             }
             last_ec_plausibility_value_ = ec;
         }
+    }
+}
+
+void PlantOSController::checkPhAlertsFromLiveValue(float ph) {
+    // PH_CRITICAL / PH_TOO_LOW are raised by a correction cycle and used to wait for the next cycle's
+    // measurement to clear. After a manual fix (water fill, base) the live pH resolves them: 10 checks
+    // in a row (1 per minute, IDLE only) inside the range.
+    if (ph >= 5.0f && ph <= 7.5f) {
+        if (ph_live_ok_checks_ < PH_LIVE_RESOLVE_CHECKS) ph_live_ok_checks_++;
+    } else {
+        ph_live_ok_checks_ = 0;
+    }
+    float target_min, target_max;
+    phTargetRange(target_min, target_max);
+    if (ph >= target_min) {
+        if (ph_live_above_min_checks_ < PH_LIVE_RESOLVE_CHECKS) ph_live_above_min_checks_++;
+    } else {
+        ph_live_above_min_checks_ = 0;
+    }
+
+    if (ph_live_ok_checks_ >= PH_LIVE_RESOLVE_CHECKS && alerts().isActive("PH_CRITICAL")) {
+        ESP_LOGI(TAG, "Live pH %.2f in 5.0-7.5 for %u min - PH_CRITICAL resolved", ph,
+                 (unsigned)PH_LIVE_RESOLVE_CHECKS);
+        clearPsmEventIf(psm_event::PH_CRITICAL);
+        alerts().resolve("PH_CRITICAL");
+    }
+    if (ph_live_above_min_checks_ >= PH_LIVE_RESOLVE_CHECKS &&
+        (alerts().isActive("PH_TOO_LOW") || alerts().isActive("PH_OVERDOSE"))) {
+        ESP_LOGI(TAG, "Live pH %.2f >= %.2f for %u min - PH_TOO_LOW / PH_OVERDOSE resolved", ph, target_min,
+                 (unsigned)PH_LIVE_RESOLVE_CHECKS);
+        alerts().resolve("PH_TOO_LOW");
+        alerts().resolve("PH_OVERDOSE");
     }
 }
 

@@ -8,16 +8,16 @@
 using plantos_controller::ControllerState;
 
 // ---------------------------------------------------------------------------
-// calculateAcidDoseML: dose = (pH - 5.85) * tank_L * K, clamped to [0.5, 10] mL
+// calculateAcidDoseML: dose = (pH - 5.85) * tank_L * K * 0.6, clamped to [0.5, min(0.5 mL/L, 10 mL)]
 // ---------------------------------------------------------------------------
 
 TEST(acid_dose, formula_with_production_tank) {
   ControllerFixture f;  // tank delta volume 27.4 L
   f.ctrl.ph_K_ = 0.07f;
-  // (6.50 - 5.85) * 27.4 * 0.07 = 1.2467
-  CHECK_NEAR(f.ctrl.calculateAcidDoseML(6.5f), 1.2467f, 1e-3);
-  // (7.00 - 5.85) * 27.4 * 0.07 = 2.2057
-  CHECK_NEAR(f.ctrl.calculateAcidDoseML(7.0f), 2.2057f, 1e-3);
+  // (6.50 - 5.85) * 27.4 * 0.07 * 0.6 = 0.7480
+  CHECK_NEAR(f.ctrl.calculateAcidDoseML(6.5f), 0.7480f, 1e-3);
+  // (7.00 - 5.85) * 27.4 * 0.07 * 0.6 = 1.3234
+  CHECK_NEAR(f.ctrl.calculateAcidDoseML(7.0f), 1.3234f, 1e-3);
 }
 
 TEST(acid_dose, zero_at_or_below_fixed_target_5_85) {
@@ -41,8 +41,19 @@ TEST(acid_dose, tiny_delta_is_raised_to_minimum_dose) {
 TEST(acid_dose, clamped_to_maximum_10_ml) {
   ControllerFixture f;
   f.ctrl.ph_K_ = 0.5f;
-  // (9.0 - 5.85) * 27.4 * 0.5 = 43.2 -> 10
+  // (9.0 - 5.85) * 27.4 * 0.5 * 0.6 = 25.9 -> 10 (27.4 L * 0.5 mL/L = 13.7 -> absolute cap 10)
   CHECK_NEAR(f.ctrl.calculateAcidDoseML(9.0f), 10.0f, 1e-6);
+}
+
+TEST(acid_dose, small_tank_capped_by_volume_2026_12_05) {
+  // 05.12.2026, Mutter: pH 6.74, 5.5 L, K 3.38 -> 16.5 mL computed, 10 mL pumped, pH fell to 4.8.
+  ControllerFixture f;
+  f.hal.tank_volume_delta = 5.5f;
+  f.ctrl.ph_K_ = 3.38f;
+  CHECK_NEAR(f.ctrl.calculateAcidDoseML(6.74f), 2.75f, 1e-5);  // 0.5 mL/L cap
+  // With the measured K 0.9: 0.89 * 5.5 * 0.9 * 0.6 = 2.64 mL (about 0.5 pH)
+  f.ctrl.ph_K_ = 0.9f;
+  CHECK_NEAR(f.ctrl.calculateAcidDoseML(6.74f), 2.643f, 1e-3);
 }
 
 TEST(acid_dose, uses_delta_volume_not_total_volume) {
@@ -50,29 +61,67 @@ TEST(acid_dose, uses_delta_volume_not_total_volume) {
   f.ctrl.ph_K_ = 0.1f;
   f.hal.tank_volume_delta = 20.0f;
   f.hal.total_tank_volume = 99.0f;
-  // (6.85 - 5.85) * 20 * 0.1 = 2.0
-  CHECK_NEAR(f.ctrl.calculateAcidDoseML(6.85f), 2.0f, 1e-3);
+  // (6.85 - 5.85) * 20 * 0.1 * 0.6 = 1.2
+  CHECK_NEAR(f.ctrl.calculateAcidDoseML(6.85f), 1.2f, 1e-3);
 }
 
 TEST(acid_dose, without_hal_assumes_10_liters) {
   plantos_controller::PlantOSController ctrl;
   ctrl.ph_K_ = 0.1f;
-  // (6.85 - 5.85) * 10 * 0.1 = 1.0
-  CHECK_NEAR(ctrl.calculateAcidDoseML(6.85f), 1.0f, 1e-3);
+  // (6.85 - 5.85) * 10 * 0.1 * 0.6 = 0.6
+  CHECK_NEAR(ctrl.calculateAcidDoseML(6.85f), 0.6f, 1e-3);
 }
 
 TEST(acid_dose, k_factor_defaults) {
-  // Member default is 0.25; setup() then loads "PhK" from NVS with fallback 0.07.
+  // Member default is 0.25; setup() loads "PhK" from NVS with the YAML ph_k_factor as fallback.
   plantos_controller::PlantOSController fresh;
   CHECK_NEAR(fresh.get_ph_k_factor(), 0.25f, 1e-6);
   ControllerFixture f;
+  f.ctrl.set_ph_k_default(0.3f);
   f.ctrl.setup();
-  CHECK_NEAR(f.ctrl.get_ph_k_factor(), 0.07f, 1e-6);
+  CHECK_NEAR(f.ctrl.get_ph_k_factor(), 0.3f, 1e-6);
   CHECK_NEAR(f.ctrl.ec_K_feed_, 0.0025f, 1e-9);
 }
 
+TEST(acid_dose, k_from_nvs_in_range_is_used_and_shown) {
+  ControllerFixture f;
+  f.psm.saveFloat("PhK", 0.9f);
+  float shown = -1.0f;
+  f.ctrl.set_ph_k_update_callback([&](float k) { shown = k; });
+  f.ctrl.setup();
+  CHECK_NEAR(f.ctrl.get_ph_k_factor(), 0.9f, 1e-6);
+  CHECK_NEAR(shown, 0.9f, 1e-6);
+  CHECK(!f.ctrl.alerts().isActive("PH_K_OUT_OF_RANGE"));
+}
+
+TEST(acid_dose, k_from_nvs_out_of_range_falls_back_and_warns) {
+  // The device had 3.38 in NVS (2026-11/12): outside 0.05-2.0 -> YAML default, saved, alert
+  ControllerFixture f;
+  f.psm.saveFloat("PhK", 3.38f);
+  f.ctrl.set_ph_k_default(0.25f);
+  f.ctrl.setup();
+  CHECK_NEAR(f.ctrl.get_ph_k_factor(), 0.25f, 1e-6);
+  CHECK_NEAR(f.psm.loadFloat("PhK", -1.0f), 0.25f, 1e-6);
+  CHECK(f.ctrl.alerts().isActive("PH_K_OUT_OF_RANGE"));
+  f.ctrl.set_ph_k_factor(0.9f);  // operator sets it: alert resolved
+  CHECK(!f.ctrl.alerts().isActive("PH_K_OUT_OF_RANGE"));
+}
+
+TEST(acid_dose, slider_k_is_saved_to_nvs_and_clamped) {
+  // Before 2026-12-05 the slider only changed RAM: a reboot brought back the NVS value.
+  ControllerFixture f;
+  f.ctrl.set_ph_k_factor(0.9f);
+  CHECK_NEAR(f.ctrl.get_ph_k_factor(), 0.9f, 1e-6);
+  CHECK_NEAR(f.psm.loadFloat("PhK", -1.0f), 0.9f, 1e-6);
+  f.ctrl.set_ph_k_factor(5.0f);
+  CHECK_NEAR(f.ctrl.get_ph_k_factor(), 2.0f, 1e-6);
+  f.ctrl.set_ph_k_factor(0.0f);
+  CHECK_NEAR(f.ctrl.get_ph_k_factor(), 0.05f, 1e-6);
+  CHECK_NEAR(f.psm.loadFloat("PhK", -1.0f), 0.05f, 1e-6);
+}
+
 // ---------------------------------------------------------------------------
-// updatePhKFactor: K_obs = mL / (dPH * L), clamp [0.01, 0.5], EMA alpha 0.2
+// updatePhKFactor: K_obs = mL / (dPH * L), clamp [0.05, 2.0], EMA alpha 0.2 (0.5 on overshoot)
 // ---------------------------------------------------------------------------
 
 TEST(ph_k_factor, ema_update_persist_and_callback) {
@@ -90,23 +139,26 @@ TEST(ph_k_factor, ema_update_persist_and_callback) {
 TEST(ph_k_factor, observed_k_is_clamped_before_ema) {
   ControllerFixture f;
   f.ctrl.ph_K_ = 0.07f;
-  // K_obs = 10 / (0.1 * 27.4) = 3.65 -> 0.5 ; K_new = 0.1 + 0.056 = 0.156
+  // K_obs = 10 / (0.1 * 27.4) = 3.65 -> 2.0 ; K_new = 0.4 + 0.056 = 0.456
   f.ctrl.updatePhKFactor(6.5f, 6.4f, 10.0f);
-  CHECK_NEAR(f.ctrl.ph_K_, 0.156f, 1e-5);
+  CHECK_NEAR(f.ctrl.ph_K_, 0.456f, 1e-5);
 
   f.ctrl.ph_K_ = 0.07f;
-  // K_obs = 0.2 / (2.0 * 27.4) = 0.00365 -> 0.01 ; K_new = 0.002 + 0.056 = 0.058
+  // K_obs = 0.2 / (2.0 * 27.4) = 0.00365 -> 0.05 ; K_new = 0.01 + 0.056 = 0.066
   f.ctrl.updatePhKFactor(8.0f, 6.0f, 0.2f);
-  CHECK_NEAR(f.ctrl.ph_K_, 0.058f, 1e-5);
+  CHECK_NEAR(f.ctrl.ph_K_, 0.066f, 1e-5);
 }
 
-TEST(ph_k_factor, result_is_not_clamped_after_ema) {
-  // Unlike the EC K-factor there is no final clamp: a K set outside [0.01, 0.5]
-  // (e.g. via the slider) only decays towards the range.
+TEST(ph_k_factor, learns_k_near_1_now_inside_the_range) {
+  // 05.12.2026: 10 mL took 5.5 L from 6.74 to 5.02 -> K_obs 1.057 (was clamped to 0.5 before)
   ControllerFixture f;
-  f.ctrl.ph_K_ = 1.0f;
-  f.ctrl.updatePhKFactor(6.5f, 6.4f, 10.0f);  // K_obs clamped to 0.5
-  CHECK_NEAR(f.ctrl.ph_K_, 0.9f, 1e-5);
+  f.hal.tank_volume_delta = 5.5f;
+  f.ctrl.ph_K_ = 3.38f;  // outside the range (old NVS value): the result is clamped too
+  f.ctrl.updatePhKFactor(6.74f, 5.02f, 10.0f, 0.5f);
+  CHECK_NEAR(f.ctrl.ph_K_, 2.0f, 1e-5);  // 0.5*1.057 + 0.5*3.38 = 2.22 -> 2.0
+  f.ctrl.ph_K_ = 1.5f;
+  f.ctrl.updatePhKFactor(6.74f, 5.02f, 10.0f, 0.5f);
+  CHECK_NEAR(f.ctrl.ph_K_, 0.5f * 10.0f / (1.72f * 5.5f) + 0.75f, 1e-4);
 }
 
 TEST(ph_k_factor, guards_skip_the_update) {
@@ -277,9 +329,9 @@ TEST(ph_calculating, high_ph_computes_dose_and_duration) {
   f.ctrl.ph_current_ = 6.5f;
   f.ctrl.handlePhCalculating();
   CHECK_EQ(f.ctrl.getCurrentState(), ControllerState::PH_INJECTING);
-  CHECK_NEAR(f.ctrl.ph_dose_ml_, 1.2467f, 1e-3);
-  // 1.2467 mL / 2.35 mL/s = 0.5305 s
-  CHECK_NEAR(f.ctrl.ph_dose_duration_ms_, 530, 1);
+  CHECK_NEAR(f.ctrl.ph_dose_ml_, 0.7480f, 1e-3);
+  // 0.7480 mL / 2.35 mL/s = 0.3183 s
+  CHECK_NEAR(f.ctrl.ph_dose_duration_ms_, 318, 1);
   CHECK_EQ(f.ctrl.ph_attempt_count_, 1u);
   CHECK_NEAR(f.ctrl.ph_cycle_start_ph_, 6.5f, 1e-6);
 }
@@ -321,6 +373,77 @@ TEST(ph_calculating, stops_after_five_attempts) {
   f.ctrl.handlePhCalculating();
   CHECK_EQ(f.ctrl.getCurrentState(), ControllerState::IDLE);
   CHECK_EQ(f.ctrl.ph_attempt_count_, 5u);
+  CHECK(f.ctrl.alerts().isActive("PH_MAX_ATTEMPTS"));
+}
+
+TEST(ph_calculating, max_attempts_still_learns_k) {
+  // K too low: 5 doses, pH only fell 6.9 -> 6.5. That acid still says how strong it is.
+  ControllerFixture f;
+  f.ctrl.ph_K_ = 0.07f;
+  f.force_state(ControllerState::PH_CALCULATING);
+  f.ctrl.ph_current_ = 6.5f;
+  f.ctrl.ph_attempt_count_ = 5;
+  f.ctrl.ph_cycle_start_ph_ = 6.9f;
+  f.ctrl.ph_cycle_total_ml_ = 4.0f;
+  f.ctrl.handlePhCalculating();
+  // K_obs = 4 / (0.4 * 27.4) = 0.36496 ; K_new = 0.2 * 0.36496 + 0.8 * 0.07 = 0.12899
+  CHECK_NEAR(f.ctrl.ph_K_, 0.12899f, 1e-4);
+}
+
+TEST(ph_calculating, overshoot_learns_k_and_raises_overdose) {
+  // 05.12.2026 replayed: 10 mL in 5.5 L, pH 6.74 -> 5.02, target 5.8-6.2
+  ControllerFixture f;
+  f.hal.tank_volume_delta = 5.5f;
+  f.ctrl.ph_K_ = 1.5f;
+  f.force_state(ControllerState::PH_CALCULATING);
+  f.ctrl.ph_current_ = 5.02f;
+  f.ctrl.ph_attempt_count_ = 1;
+  f.ctrl.ph_cycle_start_ph_ = 6.74f;
+  f.ctrl.ph_cycle_total_ml_ = 10.0f;
+  f.ctrl.handlePhCalculating();
+  CHECK_EQ(f.ctrl.getCurrentState(), ControllerState::IDLE);
+  CHECK(f.ctrl.alerts().isActive("PH_TOO_LOW"));
+  CHECK(f.ctrl.alerts().isActive("PH_OVERDOSE"));
+  // overshoot weight 0.5: 0.5 * 1.0571 + 0.5 * 1.5 = 1.2786
+  CHECK_NEAR(f.ctrl.ph_K_, 1.2786f, 1e-3);
+  CHECK_NEAR(f.psm.loadFloat("PhK", -1.0f), 1.2786f, 1e-3);
+}
+
+TEST(ph_calculating, too_low_without_dose_is_no_overdose) {
+  ControllerFixture f;
+  f.ctrl.ph_K_ = 0.5f;
+  f.force_state(ControllerState::PH_CALCULATING);
+  f.ctrl.ph_current_ = 5.5f;
+  f.ctrl.handlePhCalculating();
+  CHECK(f.ctrl.alerts().isActive("PH_TOO_LOW"));
+  CHECK(!f.ctrl.alerts().isActive("PH_OVERDOSE"));
+  CHECK_EQ(f.ctrl.ph_K_, 0.5f);
+}
+
+TEST(ph_live_alerts, good_live_ph_for_10_min_resolves_low_and_critical) {
+  ControllerFixture f;  // day 1: target 5.8 .. 6.2
+  f.ctrl.alerts().raise("PH_TOO_LOW", "x");
+  f.ctrl.alerts().raise("PH_OVERDOSE", "x");
+  f.ctrl.alerts().raise("PH_CRITICAL", "x");
+  for (int i = 0; i < 9; i++) f.ctrl.checkPhAlertsFromLiveValue(6.6f);
+  CHECK(f.ctrl.alerts().isActive("PH_TOO_LOW"));
+  CHECK(f.ctrl.alerts().isActive("PH_CRITICAL"));
+  f.ctrl.checkPhAlertsFromLiveValue(5.7f);  // below target_min: that streak restarts
+  for (int i = 0; i < 9; i++) f.ctrl.checkPhAlertsFromLiveValue(6.6f);
+  CHECK(!f.ctrl.alerts().isActive("PH_CRITICAL"));  // 5.0-7.5 held for 10+ checks
+  CHECK(f.ctrl.alerts().isActive("PH_TOO_LOW"));
+  f.ctrl.checkPhAlertsFromLiveValue(6.6f);
+  CHECK(!f.ctrl.alerts().isActive("PH_TOO_LOW"));
+  CHECK(!f.ctrl.alerts().isActive("PH_OVERDOSE"));
+}
+
+TEST(ph_live_alerts, low_live_ph_keeps_them) {
+  ControllerFixture f;
+  f.ctrl.alerts().raise("PH_TOO_LOW", "x");
+  f.ctrl.alerts().raise("PH_CRITICAL", "x");
+  for (int i = 0; i < 30; i++) f.ctrl.checkPhAlertsFromLiveValue(4.8f);
+  CHECK(f.ctrl.alerts().isActive("PH_TOO_LOW"));
+  CHECK(f.ctrl.alerts().isActive("PH_CRITICAL"));
 }
 
 TEST(ph_calculating, learns_k_when_back_in_range_after_dosing) {

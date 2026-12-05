@@ -15,6 +15,11 @@ float acidDoseMl(float ph_delta, float tank_L, float k, float min_ml, float max_
     return dose_ml;
 }
 
+float acidMaxDoseMl(float tank_L, float per_l, float min_ml, float abs_max_ml) {
+    float cap = per_l * tank_L;
+    return std::max(min_ml, std::min(abs_max_ml, cap));
+}
+
 KUpdate phKUpdate(float ml_total, float ph_delta, float tank_L, float k_current,
                   float alpha, float k_min, float k_max) {
     // K_observed = mL / (pH_delta × volume_L)
@@ -25,6 +30,7 @@ KUpdate phKUpdate(float ml_total, float ph_delta, float tank_L, float k_current,
 
     // EMA smoothing: new_K = alpha * K_observed + (1 - alpha) * K_current
     float K_new = alpha * K_observed + (1.0f - alpha) * k_current;
+    K_new = std::max(k_min, std::min(k_max, K_new));
 
     return {K_observed, K_new};
 }
@@ -145,6 +151,7 @@ KUpdate ecKUpdate(float ml_per_L_total, float ec_delta, float k_current,
 
     // EMA smoothing: new_K = alpha * K_observed + (1 - alpha) * K_current
     float K_new = alpha * K_observed + (1.0f - alpha) * k_current;
+    K_new = std::max(k_min, std::min(k_max, K_new));
 
     // Final clamp
     K_new = std::max(k_min, std::min(k_max, K_new));

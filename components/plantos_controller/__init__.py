@@ -85,7 +85,7 @@ CONFIG_SCHEMA = cv.Schema({
     cv.Optional(CONF_NIGHT_MODE_START_HOUR, default=22): cv.int_range(min=0, max=23),
     cv.Optional(CONF_NIGHT_MODE_END_HOUR, default=8): cv.int_range(min=0, max=23),
     cv.Optional(CONF_ALERT_SERVICE): cv.use_id(AlertService),
-    cv.Optional(CONF_PH_K_FACTOR, default=0.25): cv.float_range(min=0.01, max=0.50),
+    cv.Optional(CONF_PH_K_FACTOR, default=0.25): cv.float_range(min=0.05, max=2.0),
     cv.Optional(CONF_PH_K_FACTOR_NUMBER): cv.use_id(number.Number),
     cv.Optional(CONF_PRESETS, default={}): PRESETS_SCHEMA,
     cv.Optional(CONF_NO_AIR_PUMP_SETTLE_FACTOR, default=2.0): cv.float_range(min=1.0, max=5.0),
@@ -132,7 +132,7 @@ async def to_code(config):
         cg.add(var.setAlertService(alert_svc))
 
     # pH K-factor (acid dose aggressiveness)
-    cg.add(var.set_ph_k_factor(config[CONF_PH_K_FACTOR]))
+    cg.add(var.set_ph_k_default(config[CONF_PH_K_FACTOR]))
 
     # Number entity that shows EMA K-factor updates (only after a correction cycle)
     if CONF_PH_K_FACTOR_NUMBER in config:

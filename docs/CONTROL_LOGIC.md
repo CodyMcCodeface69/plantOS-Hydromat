@@ -17,11 +17,19 @@ code on 2026-11-14 (`controller.h`, `controller.cpp`, `plantOS.yaml`).
 - Drift inside the window is wanted (it sweeps nutrient availability). Correction starts when pH is
   above the day's `ph_max` from the calendar and aims at **5.85** (`PH_CORRECTION_TARGET`), not at
   the middle of the window.
-- Dose: `dose_mL = (pH − 5.85) × tank_volume_L × K`, clamped to 0.5–10 mL.
+- Dose: `dose_mL = (pH − 5.85) × tank_volume_L × K × 0.6` (`PH_DOSE_FRACTION`), clamped to 0.5 mL and
+  `min(0.5 mL/L × tank_volume_L, 10 mL)` per attempt. With no base pump an overshoot cannot be undone, so
+  each attempt aims short and the next attempt doses the rest.
   `K` (mL per L per pH unit) lumps acid strength, buffer capacity and water hardness into one number.
-- `K` calibrates itself after each clean cycle: `K_obs = mL / (ΔpH × L)`, then an EMA with α = 0.20,
-  clamped to 0.01–0.50, stored in NVS (`PhK`). No update when ΔpH ≤ 0.05, when water was added
-  during the cycle, or when the cycle was aborted.
+  Measured 2026-12-05 in the Mutter tank: about 0.9-1.0 (10 mL took 5.5 L from 6.74 to ~4.8).
+- One K range for everything: 0.05–2.0 (`PH_K_MIN/MAX`): learning, the web UI slider, the YAML start
+  value and the NVS check at boot (out of range → YAML `ph_k_factor`, alert `PH_K_OUT_OF_RANGE`).
+- K lives in NVS (`PhK`). The slider shows the controller's K and saves every change to NVS (until
+  2026-12-05 it only changed RAM, so a reboot brought the old NVS value back).
+- `K` calibrates itself at the end of every cycle that dosed: `K_obs = mL / (ΔpH × L)`, clamped, then an
+  EMA, clamped again. α = 0.20 when the cycle ends in range or after 5 attempts; α = 0.50 when pH ended
+  **below** the target (overshoot, also alert `PH_OVERDOSE`). No update when ΔpH ≤ 0.05 or when water
+  was added during the cycle.
 - After dosing the tank is left to mix, then pH is measured again, for at most 5 attempts.
   Measuring waits longer after a refill (10 min) or an EC feeding (5 min) than normally (30 s).
 
@@ -57,8 +65,8 @@ code on 2026-11-14 (`controller.h`, `controller.cpp`, `plantOS.yaml`).
 | Topic | Spec (archive) | Code today |
 |---|---|---|
 | Tank volume | 70 L everywhere | 47.5 L total, 27.4 L between LOW and HIGH (`plantos_hal:`). pH dosing and EC dosing use the 27.4 L delta; feeding during a reservoir change uses the total. |
-| Start value of pH `K` | 0.07 | 0.25 (`ph_k_factor` in `plantOS.yaml`), adjustable with the K-factor slider |
-| Max acid dose per injection | 5 mL | 10 mL (`PH_MAX_DOSE_ML`) |
+| Start value of pH `K` | 0.07 | 0.25 (`ph_k_factor` in `plantOS.yaml`, used when NVS has no valid K), adjustable with the K-factor slider |
+| Max acid dose per injection | 5 mL | 0.5 mL/L of tank volume, at most 10 mL (`PH_MAX_DOSE_ML_PER_L`, `PH_MAX_DOSE_ML`); 60 % of the computed dose per attempt |
 | AcidPump limit in the safety gate | 40 s max duration, 900 s minimum interval | 30 s max duration. A minimum interval does not exist in the safety gate. |
 | pH mixing time | 10 min for 70 L | Linear in volume, 30 s to 600 s; about 4 min at 27.4 L (`calculatePhMixingDuration()`) |
 | Minimum interval between EC feedings | 4 h | 12 h |

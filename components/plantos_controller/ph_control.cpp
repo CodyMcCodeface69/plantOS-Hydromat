@@ -237,17 +237,11 @@ void PlantOSController::handlePhCalculating() {
     // Yellow fast blink - determining pH adjustment
     // Decision point: Does pH need correction?
 
-    // Get pH target range from calendar schedule for current grow day
-    float target_min = PH_TARGET_MIN; // Fallback: 5.5
-    float target_max = PH_TARGET_MAX; // Fallback: 6.5
-
+    float target_min, target_max;
+    phTargetRange(target_min, target_max);
     if (calendar_manager_) {
-        // Use calendar manager's actual current day (not timestamp-based calculation)
-        uint16_t current_day = calendar_manager_->get_current_day();
-        auto schedule = calendar_manager_->get_schedule(current_day);
-        target_min = schedule.target_ph_min;
-        target_max = schedule.target_ph_max;
-        ESP_LOGI(TAG, "pH %.2f, target day %d: %.2f-%.2f", ph_current_, current_day, target_min, target_max);
+        ESP_LOGI(TAG, "pH %.2f, target day %d: %.2f-%.2f", ph_current_, calendar_manager_->get_current_day(),
+                 target_min, target_max);
     } else {
         ESP_LOGI(TAG, "pH %.2f, target (default): %.2f-%.2f", ph_current_, target_min, target_max);
     }
@@ -257,12 +251,12 @@ void PlantOSController::handlePhCalculating() {
         ESP_LOGI(TAG, "pH in target range");
 
         // Update K-factor if acid was actually dosed in this cycle
-        if (ph_attempt_count_ > 0 && ph_cycle_total_ml_ > 0.1f) {
-            updatePhKFactor(ph_cycle_start_ph_, ph_current_, ph_cycle_total_ml_);
-        }
+        learnPhKFromCycle(PH_K_EMA_ALPHA);
 
         // Resolve any active pH-related alerts
         alerts().resolve("PH_TOO_LOW");
+        alerts().resolve("PH_OVERDOSE");
+        alerts().resolve("PH_MAX_ATTEMPTS");
         {
             alerts().resolve("PH_CRITICAL");
             alerts().resolve("NO_PH_READINGS");
@@ -282,6 +276,21 @@ void PlantOSController::handlePhCalculating() {
     // Check if pH is too low (cannot correct without a base pump)
     if (ph_current_ < target_min) {
         ESP_LOGW(TAG, "pH %.2f below %.2f - no base pump, alert raised", ph_current_, target_min);
+        if (ph_attempt_count_ > 0 && ph_cycle_total_ml_ > 0.1f) {
+            // This cycle's acid pushed pH below the target: K was too high. Learn from it (stronger weight)
+            // and say so, instead of only "pH too low".
+            float ph_drop = ph_cycle_start_ph_ - ph_current_;
+            float tank_L = hal_ ? hal_->getTankVolume() : 10.0f;
+            float k_seen = (ph_drop > 0.0f && tank_L > 0.0f) ? ph_cycle_total_ml_ / (ph_drop * tank_L) : 0.0f;
+            char msg[160];
+            snprintf(msg, sizeof(msg),
+                     "pH %.2f -> %.2f after %.1f mL acid (%.1f L), %.2f below target %.2f; K %.2f too high, seen %.2f",
+                     ph_cycle_start_ph_, ph_current_, ph_cycle_total_ml_, tank_L, target_min - ph_current_,
+                     target_min, ph_K_, k_seen);
+            ESP_LOGW(TAG, "Overdose: %s", msg);
+            learnPhKFromCycle(PH_K_OVERSHOOT_ALPHA);
+            alerts().raise("PH_OVERDOSE", msg);
+        }
         char reason_buf[80];
         snprintf(reason_buf, sizeof(reason_buf), "pH %.2f below minimum %.2f", ph_current_, target_min);
         alerts().raiseWithContext(
@@ -313,7 +322,12 @@ void PlantOSController::handlePhCalculating() {
     // Check max attempts to prevent infinite loops
     if (ph_attempt_count_ >= MAX_PH_ATTEMPTS) {
         ESP_LOGE(TAG, "Max pH correction attempts reached (%d) - aborting", MAX_PH_ATTEMPTS);
-        // Phase 7: Update alert status here
+        // The acid that went in still tells how strong it is (K was too low): learn from it
+        learnPhKFromCycle(PH_K_EMA_ALPHA);
+        char msg[96];
+        snprintf(msg, sizeof(msg), "pH %.2f still above %.2f after %u attempts, %.1f mL acid", ph_current_,
+                 target_max, (unsigned)MAX_PH_ATTEMPTS, ph_cycle_total_ml_);
+        alerts().raise("PH_MAX_ATTEMPTS", msg);
         transitionTo(ControllerState::IDLE);
         return;
     }
@@ -738,16 +752,35 @@ float PlantOSController::calculateAcidDoseML(float current_ph) {
     }
 
     float tank_volume_L = hal_ ? hal_->getTankVolume() : 10.0f;
-    // dose = pH_delta × volume_L × K, clamped to [PH_MIN_DOSE_ML, PH_MAX_DOSE_ML]
-    float dose_ml = dosing_math::acidDoseMl(ph_delta, tank_volume_L, ph_K_, PH_MIN_DOSE_ML, PH_MAX_DOSE_ML);
+    // dose = pH_delta × volume_L × K × PH_DOSE_FRACTION, clamped to [PH_MIN_DOSE_ML, cap by tank size]:
+    // undershoot and dose again rather than overshoot (no base pump).
+    float max_ml = dosing_math::acidMaxDoseMl(tank_volume_L, PH_MAX_DOSE_ML_PER_L, PH_MIN_DOSE_ML, PH_MAX_DOSE_ML);
+    float dose_ml = dosing_math::acidDoseMl(ph_delta, tank_volume_L, ph_K_ * PH_DOSE_FRACTION, PH_MIN_DOSE_ML,
+                                            max_ml);
 
-    ESP_LOGI(TAG, "Acid dose: dpH %.3f x %.1f L x K %.4f = %.2f mL (limits %.1f-%.1f)",
-             ph_delta, tank_volume_L, ph_K_, dose_ml, PH_MIN_DOSE_ML, PH_MAX_DOSE_ML);
+    ESP_LOGI(TAG, "Acid dose: dpH %.3f x %.1f L x K %.4f x %.1f = %.2f mL (limits %.1f-%.2f)",
+             ph_delta, tank_volume_L, ph_K_, PH_DOSE_FRACTION, dose_ml, PH_MIN_DOSE_ML, max_ml);
 
     return dose_ml;
 }
 
-void PlantOSController::updatePhKFactor(float ph_before, float ph_after, float ml_total) {
+void PlantOSController::phTargetRange(float &target_min, float &target_max) const {
+    target_min = PH_TARGET_MIN;  // Fallback: 5.5
+    target_max = PH_TARGET_MAX;  // Fallback: 6.5
+    if (calendar_manager_) {
+        auto schedule = calendar_manager_->get_schedule(calendar_manager_->get_current_day());
+        target_min = schedule.target_ph_min;
+        target_max = schedule.target_ph_max;
+    }
+}
+
+void PlantOSController::learnPhKFromCycle(float alpha) {
+    if (ph_attempt_count_ > 0 && ph_cycle_total_ml_ > 0.1f) {
+        updatePhKFactor(ph_cycle_start_ph_, ph_current_, ph_cycle_total_ml_, alpha);
+    }
+}
+
+void PlantOSController::updatePhKFactor(float ph_before, float ph_after, float ml_total, float alpha) {
     float ph_delta = ph_before - ph_after;
     float tank_volume_L = hal_ ? hal_->getTankVolume() : 10.0f;
 
@@ -771,12 +804,12 @@ void PlantOSController::updatePhKFactor(float ph_before, float ph_after, float m
 
     // K_observed = mL / (pH_delta × volume_L), clamped; K_new = EMA of K_observed and ph_K_
     const dosing_math::KUpdate k = dosing_math::phKUpdate(ml_total, ph_delta, tank_volume_L, ph_K_,
-                                                          PH_K_EMA_ALPHA, PH_K_MIN_CLAMP, PH_K_MAX_CLAMP);
+                                                          alpha, PH_K_MIN, PH_K_MAX);
     float K_observed = k.observed;
     float K_new = k.updated;
 
-    ESP_LOGI(TAG, "pH K update: observed %.4f, new %.4f (was %.4f); pH %.2f->%.2f (d %.3f), %.2f mL, %.1f L",
-             K_observed, K_new, ph_K_, ph_before, ph_after, ph_delta, ml_total, tank_volume_L);
+    ESP_LOGI(TAG, "pH K update: observed %.4f, new %.4f (was %.4f, weight %.2f); pH %.2f->%.2f (d %.3f), %.2f mL, %.1f L",
+             K_observed, K_new, ph_K_, alpha, ph_before, ph_after, ph_delta, ml_total, tank_volume_L);
 
     ph_K_ = K_new;
     if (ph_k_update_callback_) ph_k_update_callback_(ph_K_);

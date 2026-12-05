@@ -777,7 +777,10 @@ private:
     bool ph_cycle_aborted_{false};              // Guard: cycle was aborted
     bool ph_post_fill_stabilize_{false};        // Use POST_FILL_STABILIZE_MS in PH_MEASURING (after water fill)
     bool ph_post_feed_stabilize_{false};        // Use POST_FEED_STABILIZE_MS in PH_MEASURING (after EC feeding)
-    static constexpr const char* NVS_KEY_PH_K = "PhK";
+    /// NVS key of the active preset's pH K: Anzucht "PhK0", Mutter "PhK1", Haupt "PhK" (the key from before presets)
+    const char *phKKey() const;
+    /// Load the active preset's K (missing -> YAML default; out of range -> default + PH_K_OUT_OF_RANGE), show it
+    void loadPhKForActivePreset();
 
     // ========================================================================
     // pH Calibration State - Enhanced with robust averaging

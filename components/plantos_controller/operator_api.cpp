@@ -26,10 +26,10 @@ void PlantOSController::set_ph_k_number(esphome::number::Number* number) {
 void PlantOSController::set_ph_k_factor(float k) {
     if (k < PH_K_MIN) k = PH_K_MIN;
     if (k > PH_K_MAX) k = PH_K_MAX;
-    ESP_LOGI(TAG, "pH K set by operator: %.4f -> %.4f (saved)", ph_K_, k);
+    ESP_LOGI(TAG, "pH K set by operator: %.4f -> %.4f (preset %s, saved)", ph_K_, k, profile_.active_name());
     ph_K_ = k;
     alerts().resolve("PH_K_OUT_OF_RANGE");
-    if (psm_) psm_->saveFloat(NVS_KEY_PH_K, ph_K_);  // survives reboot (before 2026-12-05 the slider was RAM-only)
+    if (psm_) psm_->saveFloat(phKKey(), ph_K_);  // survives reboot (before 2026-12-05 the slider was RAM-only)
     if (ph_k_update_callback_) ph_k_update_callback_(ph_K_);  // slider shows the clamped value at once
 }
 

@@ -764,6 +764,32 @@ float PlantOSController::calculateAcidDoseML(float current_ph) {
     return dose_ml;
 }
 
+const char *PlantOSController::phKKey() const {
+    static const char *const KEYS[preset_model::PRESET_COUNT] = {"PhK0", "PhK1", "PhK"};
+    return KEYS[profile_.active()];
+}
+
+void PlantOSController::loadPhKForActivePreset() {
+    if (!psm_) return;
+    float k = psm_->loadFloat(phKKey(), -1.0f);
+    if (k < 0.0f) {
+        ph_K_ = ph_K_default_;
+    } else if (!(k >= PH_K_MIN && k <= PH_K_MAX)) {
+        ESP_LOGW(TAG, "pH K %.4f (%s) in NVS outside %.2f-%.2f - using default %.4f", k, profile_.active_name(),
+                 PH_K_MIN, PH_K_MAX, ph_K_default_);
+        char msg[112];
+        snprintf(msg, sizeof(msg), "pH K %.2f of preset %s was outside %.2f-%.2f, reset to %.2f - check the slider",
+                 k, profile_.active_name(), PH_K_MIN, PH_K_MAX, ph_K_default_);
+        alerts().raise("PH_K_OUT_OF_RANGE", msg);
+        ph_K_ = ph_K_default_;
+        psm_->saveFloat(phKKey(), ph_K_);
+    } else {
+        ph_K_ = k;
+    }
+    ESP_LOGI(TAG, "pH K %.4f (preset %s%s)", ph_K_, profile_.active_name(), k < 0.0f ? ", default" : "");
+    if (ph_k_update_callback_) ph_k_update_callback_(ph_K_);  // slider shows the K in use
+}
+
 void PlantOSController::phTargetRange(float &target_min, float &target_max) const {
     target_min = PH_TARGET_MIN;  // Fallback: 5.5
     target_max = PH_TARGET_MAX;  // Fallback: 6.5
@@ -816,7 +842,7 @@ void PlantOSController::updatePhKFactor(float ph_before, float ph_after, float m
 
     // Persist to NVS
     if (psm_) {
-        psm_->saveFloat(NVS_KEY_PH_K, ph_K_);
+        psm_->saveFloat(phKKey(), ph_K_);
         ESP_LOGD(TAG, "pH K-factor saved to NVS: %.4f", ph_K_);
     }
 }

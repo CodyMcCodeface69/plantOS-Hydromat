@@ -188,6 +188,37 @@ TEST(preset_auto, post_fill_ec_check_without_nutrients_goes_on_to_ph) {
   CHECK_EQ(f.hal.count("pump", "NutrientPumpA", true), 0);
 }
 
+TEST(preset_ph_k, k_is_per_preset) {
+  ControllerFixture f;
+  f.psm.saveFloat("PhK", 0.4f);  // Haupt: the key from before presets
+  f.ctrl.set_ph_k_default(0.25f);
+  float shown = -1.0f;
+  f.ctrl.set_ph_k_update_callback([&](float k) { shown = k; });
+  f.ctrl.setup();
+  CHECK_NEAR(f.ctrl.get_ph_k_factor(), 0.4f, 1e-6);
+  f.force_state(ControllerState::IDLE);  // presets switch only in IDLE/NIGHT/SHUTDOWN/PAUSE/ERROR
+
+  CHECK(f.ctrl.requestPreset(MUTTER));  // nothing stored yet -> YAML default
+  CHECK_NEAR(f.ctrl.get_ph_k_factor(), 0.25f, 1e-6);
+  CHECK_NEAR(shown, 0.25f, 1e-6);
+  f.ctrl.set_ph_k_factor(0.9f);
+  CHECK_NEAR(f.psm.loadFloat("PhK1", -1.0f), 0.9f, 1e-6);
+  CHECK_NEAR(f.psm.loadFloat("PhK", -1.0f), 0.4f, 1e-6);  // Haupt untouched
+
+  f.hal.tank_volume_delta = 5.5f;  // learning writes the active preset's key
+  f.ctrl.updatePhKFactor(6.74f, 5.92f, 4.0f);
+  float mutter_k = f.ctrl.get_ph_k_factor();
+  CHECK_NEAR(f.psm.loadFloat("PhK1", -1.0f), mutter_k, 1e-6);
+
+  CHECK(f.ctrl.requestPreset(HAUPT));
+  CHECK_NEAR(f.ctrl.get_ph_k_factor(), 0.4f, 1e-6);
+  CHECK_NEAR(shown, 0.4f, 1e-6);
+  CHECK(f.ctrl.requestPreset(MUTTER));
+  CHECK_NEAR(f.ctrl.get_ph_k_factor(), mutter_k, 1e-6);
+  CHECK(f.ctrl.requestPreset(ANZUCHT));
+  CHECK_NEAR(f.ctrl.get_ph_k_factor(), 0.25f, 1e-6);
+}
+
 TEST(preset_auto, feed_and_reservoir_markers_are_per_preset) {
   ControllerFixture f;
   arm_low_level(f);

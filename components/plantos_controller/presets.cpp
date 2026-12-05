@@ -238,6 +238,7 @@ bool PlantOSController::requestPreset(uint8_t index) {
     if ((new_mask & FN_AIR_PUMP) && !(old_mask & FN_AIR_PUMP)) restoreAirPumpMode();
 
     resetTankState();
+    loadPhKForActivePreset();      // each tank buffers differently: K per preset
     grow_light_first_run_ = true;  // controlGrowLight() re-evaluates in this loop
     did_initial_date_sync_ = false;
     if (calendar_manager_) {

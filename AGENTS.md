@@ -128,7 +128,7 @@ PSM recovery. **Update it** in the same change whenever you modify any of those 
 
 The active preset is chosen at runtime (web UI group "Preset") and kept in NVS; first boot = Haupt. A preset = tank
 volumes + function mask (`NUTRIENTS`, `WATER_FILL`, `DRAIN`, `AIR_PUMP`, `GROW_LIGHT`; pH is always available) + the
-calendar of the same name with its own grow day. Defaults live in `plantos_controller: presets:` (the only place for
+calendar of the same name with its own grow day + its own pH K-factor (NVS `PhK0`/`PhK1`/`PhK`). Defaults live in `plantos_controller: presets:` (the only place for
 tank volumes; `plantos_hal` no longer has them); UI edits override them per preset in NVS. Code:
 `plantos_controller/preset_model.h` (pure, host-tested), `grow_profile.*` (NVS store), `presets.cpp` (switch, edits,
 refusals). New operations must declare their functions in `operationFunctions()` (the only capability table) and start

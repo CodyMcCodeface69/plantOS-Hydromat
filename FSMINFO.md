@@ -589,7 +589,7 @@ All actuator commands flow through ActuatorSafetyGate which provides:
 - **PH_CRITICAL** (live pH outside 5.0-7.5 during PH_MEASURING) also clears in IDLE after 10 good live checks
   in a row (and drops the PSM `PH_CRITICAL` event)
 - **PH_MAX_ATTEMPTS** raised when 5 attempts did not reach the range; cleared by the next cycle in range
-- **PH_K_OUT_OF_RANGE** raised at boot when NVS `PhK` is outside 0.05-2.0 (then the YAML `ph_k_factor` is
+- **PH_K_OUT_OF_RANGE** raised at boot or preset switch when the preset's NVS K is outside 0.05-2.0 (then the YAML `ph_k_factor` is
   used and saved); cleared when the operator sets K with the slider
 
 ## 3. Water Level Sensor Monitoring (3-Sensor System)
@@ -691,10 +691,11 @@ A preset has:
 | Function mask (`NUTRIENTS`, `WATER_FILL`, `DRAIN`, `AIR_PUMP`, `GROW_LIGHT`) | same | UI switches "Function ..." (active preset) |
 | Calendar (phases, light window, doses, EC target) | `calendar_manager: calendars:` (same name) | YAML only (reflash) |
 | Grow day / sync date | calendar_manager slot per calendar (NVS) | "Restart Grow (Day 1)", "Calendar Day +1/-1" |
+| pH K-factor (acid strength vs. the tank's buffering) | NVS `PhK0` Anzucht / `PhK1` Mutter / `PhK` Haupt; missing → YAML `ph_k_factor` | slider "pH K-Factor" (active preset); learned after each dosed cycle |
 
 pH measurement and pH correction (probe + acid pump) are always available. Global, not per preset:
 night mode, auto switches (Auto pH / Auto EC/Feeding / Auto Water Level / Auto Reservoir Change),
-pump flow rates and PWM, Shelly wiring, pH and EC K-factors.
+pump flow rates and PWM, Shelly wiring, the EC K-factor.
 
 Defaults: **Haupt** = all functions, 27.4 / 47.5 L (the production values). **Mutter** = Nutrients +
 Water Fill + Drain, 10 / 15 L (placeholder). **Anzucht** = no function (pH only), 5 / 8 L (placeholder).
@@ -764,7 +765,8 @@ On a switch, in this order:
    attempts, doses, manual mode, mother-mix and reservoir-change flags), the 12 h EC feeding guard
    (`last_ec_feeding_timestamp_`), the pH/EC plausibility history (no jump alert across tanks) and
    the cached auto-feed day / reservoir week (reloaded from the new preset's keys).
-   Not reset: the pH check slot schedule (clock-based), the K-factors (global), the auto switches.
+   The pH K-factor of the new preset is loaded (`loadPhKForActivePreset()`) and shown on the slider.
+   Not reset: the pH check slot schedule (clock-based), the EC K-factor (global), the auto switches.
 5. The new calendar catches up by date at once (`sync_to_date`), and the grow light is
    re-evaluated in the same loop.
 6. One INFO line: `Preset Haupt -> Mutter: tank 10.0 / 15.0 L, functions ..., day N`.

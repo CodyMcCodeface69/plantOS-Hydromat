@@ -24,7 +24,9 @@ code on 2026-11-14 (`controller.h`, `controller.cpp`, `plantOS.yaml`).
   Measured 2026-12-05 in the Mutter tank: about 0.9-1.0 (10 mL took 5.5 L from 6.74 to ~4.8).
 - One K range for everything: 0.05–2.0 (`PH_K_MIN/MAX`): learning, the web UI slider, the YAML start
   value and the NVS check at boot (out of range → YAML `ph_k_factor`, alert `PH_K_OUT_OF_RANGE`).
-- K lives in NVS (`PhK`). The slider shows the controller's K and saves every change to NVS (until
+- K is kept **per preset** (each tank buffers differently): NVS `PhK0` Anzucht, `PhK1` Mutter, `PhK` Haupt
+  (the key from before presets); a preset without a stored K starts at the YAML `ph_k_factor`.
+  The slider shows the active preset's K and saves every change to NVS (until
   2026-12-05 it only changed RAM, so a reboot brought the old NVS value back).
 - `K` calibrates itself at the end of every cycle that dosed: `K_obs = mL / (ΔpH × L)`, clamped, then an
   EMA, clamped again. α = 0.20 when the cycle ends in range or after 5 attempts; α = 0.50 when pH ended

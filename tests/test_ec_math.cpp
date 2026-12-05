@@ -299,10 +299,13 @@ TEST(ec_feeding, pump_on_times_follow_flow_rates) {
   ec_calculating(f, 300.0f);
   run_ec_feeding(f);
   CHECK_EQ(f.ctrl.getCurrentState(), ControllerState::EC_MIXING);
-  // on-time = dose / flow rate + 200 ms margin (10 ms tick)
-  CHECK_NEAR(on_time_ms(f.hal, "NutrientPumpA"), 21920 / 1.75 + 200, 30);  // 1.75 mL/s -> 12.53 s
-  CHECK_NEAR(on_time_ms(f.hal, "NutrientPumpB"), 21920 / 0.75 + 200, 30);  // 0.75 mL/s -> 29.23 s
-  CHECK_NEAR(on_time_ms(f.hal, "NutrientPumpC"), 21920 / 0.75 + 200, 30);
+  // on-time = dose / flow rate exactly (until 05.12.2026 +200 ms); 10 ms tick
+  CHECK_NEAR(on_time_ms(f.hal, "NutrientPumpA"), 21920 / 1.75, 15);  // 1.75 mL/s -> 12.53 s
+  CHECK_NEAR(on_time_ms(f.hal, "NutrientPumpB"), 21920 / 0.75, 15);  // 0.75 mL/s -> 29.23 s
+  CHECK_NEAR(on_time_ms(f.hal, "NutrientPumpC"), 21920 / 0.75, 15);
+  // the cycle counts what the pumps delivered: 3 x 21.92 mL over the 27.4 L delta
+  CHECK_NEAR(f.ctrl.ec_feed_dosed_ml_, 3 * 21.92f, 0.05);
+  CHECK_NEAR(f.ctrl.ec_total_ml_per_L_, 3 * 21.92f / f.hal.getTankVolumeDelta(), 0.005);
   // strictly sequential: A on, A off, B on, B off, C on, C off
   REQUIRE(f.hal.calls.size() == 6);
   const char *order[] = {"NutrientPumpA", "NutrientPumpA", "NutrientPumpB",

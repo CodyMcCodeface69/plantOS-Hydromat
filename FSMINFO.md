@@ -484,7 +484,7 @@ FEED OPERATION (complete sequence: Fill → Nutrients → pH)
 | FEED_FILLING       | - Turn ON WaterValve (calc'd duration, or until HIGH sensor)<br>- **Aborts to IDLE if water level sensors unavailable (no blind fill)** |
 | EC_PROCESSING      | - None (reads EC; below target − tolerance → EC_CALCULATING, above target + 1.5 × tolerance → alert, else IDLE / pH) |
 | EC_CALCULATING     | - None. Dose (mL/L) = (target − EC) × `ec_K_feed_` (mL/L per µS/cm, learned), split A:B:C by the calendar ratio, each pump capped at its calendar mL/L × tank volume (LOW→HIGH delta). Gap ≤ 10 µS/cm or no calendar ratio → IDLE |
-| EC_FEEDING         | - NutrientPumpA, then B, then C, one at a time: ON for dose / flow rate (+200 ms margin), zero doses skipped. Mother mix ends here → IDLE |
+| EC_FEEDING         | - NutrientPumpA, then B, then C, one at a time: ON for exactly dose / flow rate (mL counted from the measured run time; until 05.12.2026 +200 ms), zero doses skipped. Mother mix ends here → IDLE |
 | EC_MIXING          | - None (air pump runs on its own Shelly pattern); waits 300 s |
 | EC_MEASURING       | - None. 30 s settle, then reads EC, updates the EC K-factor (EMA, see `docs/CONTROL_LOGIC.md`), in range → pH correction; else retry (automatic: EC_CALCULATING, max 3; manual Feed: EC_FEEDING, max 20) |
 
@@ -576,7 +576,7 @@ Every `start*()` below also needs the functions of the active preset (see "Prese
 | PH_MEASURING       | 30s (normal) / 5min (post EC feeding) / 10min (post water fill); **after a dose in the cycle** it then measures on until the end value of the settling pH can be predicted (`ph_settle.h`: from the plume minimum, pH = end − a·e^(−t/τ1) − b·e^(−t/τ2) with the preset's learned τ1/τ2; first try 8 min after the dose; trusted when rms ≤ 0.05, not below the reading, ≤ 0.6 above it and moved ≤ 0.03 in the last minute; typically 9–18 min). The value is the predicted end. None after 30 min since the dose: trimmed mean of the last 30 s (`ph_cycle_unstable_`) | → PH_CALCULATING |
 | PH_INJECTING       | Dose / flow + dead time (until 05.12.2026 +200 ms more, which ran the pump: +0.47 mL per dose) | → PH_MIXING |
 | PH_MIXING          | Tank-volume based, 30–600 s (`calculatePhMixingDuration`), no longer stretched without a PlantOS air pump (PH_MEASURING waits for the prediction) | → PH_MEASURING (loop back to verify) |
-| EC_FEEDING         | Sum of pump on-times (dose / flow rate + 200 ms each) | → EC_MIXING (mother mix → IDLE) |
+| EC_FEEDING         | Sum of pump on-times (dose / flow rate each) | → EC_MIXING (mother mix → IDLE) |
 | EC_MIXING          | 300 s; without the preset's air pump × `no_air_pump_settle_factor` (max 20 min) | → EC_MEASURING |
 | EC_MEASURING       | 30 s settle | → PH_PROCESSING (in range or attempts used up, EC_LOW alert) or retry |
 | WATER_FILLING      | 10min (safety backup) or HIGH sensor | → IDLE (sets `auto_ec_check_pending_`; IDLE dispatches EC_PROCESSING when not night mode)<br>Immediate abort → IDLE if water level sensors unavailable |

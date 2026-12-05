@@ -652,6 +652,8 @@ private:
     bool grow_light_on_{false};
     bool grow_light_first_run_{true};
     uint32_t ec_pump_duration_ms_{0};  // run time of the current EC_FEEDING pump (was function-static)
+    uint32_t ec_pump_on_ms_{0};        // millis() when the current EC_FEEDING pump went ON
+    float ec_feed_dosed_ml_{0.0f};     // mL A+B+C delivered in this EC_FEEDING pass (flow x measured run time)
 
     // ========================================================================
     // Auto Reservoir Change (Weekly)

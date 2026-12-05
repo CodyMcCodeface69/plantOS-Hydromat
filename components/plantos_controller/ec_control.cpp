@@ -271,8 +271,7 @@ void PlantOSController::handleEcFeeding() {
         if (hal_) {
             float tank_L = hal_->getTankVolumeDelta();
             if (tank_L > 0.0f) {
-                float dosed_ml = ec_dose_A_ml_ + ec_dose_B_ml_ + ec_dose_C_ml_;
-                ec_total_ml_per_L_ += dosed_ml / tank_L;
+                ec_total_ml_per_L_ += ec_feed_dosed_ml_ / tank_L;  // what the pumps delivered
             }
         }
         if (is_mother_mix_) {
@@ -290,6 +289,7 @@ void PlantOSController::handleEcFeeding() {
     // On entry for each pump: calculate duration and activate (only once per pump)
     if (!state_entry_executed_) {
         state_entry_executed_ = true;
+        if (state_counter_ == 0) ec_feed_dosed_ml_ = 0.0f;
 
         if (dose_ml > 0.0f && hal_) {
             float duration_sec = hal_->pumpflow(pump_name, dose_ml);
@@ -308,6 +308,7 @@ void PlantOSController::handleEcFeeding() {
                 return;
             }
             state_start_time_ = hal_->getSystemTime();
+            ec_pump_on_ms_ = esphome::millis();
         } else {
             ESP_LOGD(TAG, "[EC_FEEDING] %s dose 0 - skipped", pump_name);
             state_counter_++;
@@ -317,8 +318,9 @@ void PlantOSController::handleEcFeeding() {
         return;
     }
 
-    // Wait for pump duration + 200ms safety margin
-    if (elapsed < ec_pump_duration_ms_ + 200) {
+    // Run exactly the dose time (until 05.12.2026 +200 ms, which ran the pump longer)
+    (void) elapsed;
+    if (esphome::millis() - ec_pump_on_ms_ < ec_pump_duration_ms_) {
         return;
     }
 
@@ -326,7 +328,12 @@ void PlantOSController::handleEcFeeding() {
     if (safety_gate_) {
         safety_gate_->executeCommand(pump_name, false, 0);
     }
-    ESP_LOGD(TAG, "[EC_FEEDING] %s done", pump_name);
+    const uint32_t run_ms = esphome::millis() - ec_pump_on_ms_;
+    const float flow = hal_ ? hal_->getPumpConfig(pump_name).flow_rate_ml_s : 0.0f;
+    const float dosed = flow > 0.0f ? flow * run_ms / 1000.0f : dose_ml;
+    ec_feed_dosed_ml_ += dosed;
+    ESP_LOGI(TAG, "[EC_FEEDING] %s done: %.2f mL (planned %.2f, ran %u ms)", pump_name, dosed, dose_ml,
+             (unsigned)run_ms);
 
     // Advance to next pump
     state_counter_++;

@@ -71,7 +71,7 @@ bridge's `BOT_TOKEN`) to `/root/plantos-logging/.env` himself (Claude does not r
 |---|---|---|---|---|
 | `offline` | `plantos/status` + vitals age | `offline` for 3 min, or no vitals for 5 min | critical | `online` and vitals again (message "back after N min") |
 | `reboot` | debug log `ESPHome version` / boot lines | device booted | info | — (one-shot) |
-| `ph_hard` | vitals `ph` | outside 4.5–7.5 for 10 min (calendar-independent hard band; the finer per-phase window is the firmware's job) | critical | back inside 4.7–7.3 for 10 min |
+| `ph_hard` | vitals `ph` | outside 5.0–7.5 for 10 min (calendar-independent hard band, same as the firmware's PH_CRITICAL; the finer per-phase window is the firmware's job) | critical | back inside 5.2–7.3 for 10 min |
 | `water_temp` | vitals `water_temp` | < 15 °C or > 28 °C for 15 min | warning | 1 °C hysteresis |
 | `water_empty` | vitals `water_empty` | `true` for 10 min | critical | `false` |
 | `ec_dry` | vitals `ec` | < 200 µS/cm for 30 min (probe dry / tank empty) | warning | ≥ 300 |
@@ -97,7 +97,7 @@ only partly covered in phase A, through the vitals rules. Phase B closes that ga
 ### Message format
 
 ```
-🔴 PlantOS: pH 4.1 below 4.5 (10 min)
+🔴 PlantOS: pH 4.1 below 5.0 (10 min)
 Haupt · day 70 · IDLE · EC 1096 µS/cm · water 24.1 °C
 Grafana: https://hydromat.kelsocorner.de/d/plantos-debug?from=...&to=...
 ```

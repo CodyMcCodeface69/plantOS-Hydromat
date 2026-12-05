@@ -2,8 +2,10 @@
 // Real code under test: components/plantos_controller/controller.cpp
 //   calculateAcidDoseML, updatePhKFactor, calculatePhMixingDuration,
 //   calculateRobustPhAverage, handlePhCalculating, handlePhProcessing
+#include <functional>
 #include "minitest.h"
 #include "fixture.h"
+#include "esphome/components/plantos_controller/dosing_math.h"
 
 using plantos_controller::ControllerState;
 
@@ -457,4 +459,93 @@ TEST(ph_calculating, learns_k_when_back_in_range_after_dosing) {
   f.ctrl.handlePhCalculating();
   CHECK_EQ(f.ctrl.getCurrentState(), ControllerState::IDLE);
   CHECK_NEAR(f.ctrl.ph_K_, 0.074248f, 1e-5);  // same numbers as ph_k_factor.ema_update_*
+}
+
+// ---------------------------------------------------------------------------
+// PH_MEASURING after a dose: measure until settled (05.12.2026, Mutter, no air pump)
+// ---------------------------------------------------------------------------
+
+namespace {
+// Influx 05.12.2026 18:50-18:59 after 2.22 mL in 5.5 L, minute means, linearly interpolated;
+// t = seconds since PH_MEASURING started (123 s after the dose).
+float plume_curve(float t_s) {
+  static const float T[] = {0, 60, 120, 180, 240, 300, 360, 420, 480, 600, 900, 1200};
+  static const float P[] = {5.71f, 5.75f, 5.89f, 5.97f, 6.02f, 6.06f, 6.09f, 6.12f, 6.15f, 6.19f, 6.22f, 6.23f};
+  for (int i = 1; i < 12; i++)
+    if (t_s <= T[i]) return P[i - 1] + (P[i] - P[i - 1]) * (t_s - T[i - 1]) / (T[i] - T[i - 1]);
+  return P[11];
+}
+void run_measuring(ControllerFixture &f, const std::function<float(float)> &ph_at, uint32_t max_ms) {
+  f.force_state(ControllerState::PH_MEASURING);
+  uint32_t start = esphome::millis();
+  while (f.ctrl.getCurrentState() == ControllerState::PH_MEASURING && esphome::millis() - start < max_ms) {
+    f.hal.ph = ph_at((esphome::millis() - start) / 1000.0f);
+    f.ctrl.handlePhMeasuring();
+    host::advance_millis(250);
+  }
+}
+}  // namespace
+
+TEST(dosing_math, drift_per_min) {
+  std::vector<float> r(12, 6.0f);
+  CHECK_NEAR(plantos_controller::dosing_math::driftPerMin(r, 6, 5.0f), 0.0f, 1e-6);
+  for (int i = 6; i < 12; i++) r[i] = 6.03f;  // last 30 s 0.03 above the 30 s before
+  CHECK_NEAR(plantos_controller::dosing_math::driftPerMin(r, 6, 5.0f), 0.06f, 1e-4);  // 0.03 per half minute
+  CHECK_EQ(plantos_controller::dosing_math::driftPerMin(std::vector<float>(11, 6.0f), 6, 5.0f), -1.0f);
+  CHECK_NEAR(plantos_controller::dosing_math::robustAverageLast({1.0f, 1.0f, 6.0f, 6.1f, 6.2f}, 3), 6.1f, 1e-5);
+}
+
+TEST(ph_measuring, after_dose_waits_until_settled_2026_12_05) {
+  ControllerFixture f;
+  f.hal.tank_volume_delta = 5.5f;
+  f.ctrl.ph_K_ = 0.9f;
+  f.ctrl.ph_attempt_count_ = 1;
+  f.ctrl.ph_cycle_start_ph_ = 6.60f;
+  f.ctrl.ph_cycle_total_ml_ = 2.22f;
+  run_measuring(f, plume_curve, 2400000);
+  CHECK_EQ(f.ctrl.getCurrentState(), ControllerState::PH_CALCULATING);
+  // Old code: 5.72 after 30 s -> false PH_OVERDOSE, K 0.90 -> 0.68. Now it waits for the settled tank.
+  CHECK(f.ctrl.ph_current_ > 6.15f);  // 6.19 after ~10 min; the tank ends at ~6.23
+  CHECK(!f.ctrl.ph_cycle_unstable_);
+  f.ctrl.handlePhCalculating();
+  CHECK(!f.ctrl.alerts().isActive("PH_OVERDOSE"));
+  CHECK(!f.ctrl.alerts().isActive("PH_CRITICAL"));
+}
+
+TEST(ph_measuring, first_measurement_stays_30_s) {
+  ControllerFixture f;
+  uint32_t start = esphome::millis();
+  run_measuring(f, [](float t) { return 6.6f - 0.01f * t; }, 600000);  // drifting, but no dose yet
+  CHECK_EQ(f.ctrl.getCurrentState(), ControllerState::PH_CALCULATING);
+  CHECK(esphome::millis() - start <= 31000);
+}
+
+TEST(ph_measuring, never_settles_uses_last_window_and_learns_nothing) {
+  ControllerFixture f;
+  f.ctrl.ph_K_ = 0.9f;
+  f.ctrl.ph_attempt_count_ = 1;
+  f.ctrl.ph_cycle_start_ph_ = 7.0f;
+  f.ctrl.ph_cycle_total_ml_ = 2.0f;
+  uint32_t start = esphome::millis();
+  run_measuring(f, [](float t) { return 6.9f - 0.0015f * t; }, 2400000);  // 0.09 pH/min, for ever
+  CHECK_EQ(f.ctrl.getCurrentState(), ControllerState::PH_CALCULATING);
+  CHECK(esphome::millis() - start >= 1800000);
+  CHECK(esphome::millis() - start < 1801000);
+  CHECK(f.ctrl.ph_cycle_unstable_);
+  CHECK_NEAR(f.ctrl.ph_current_, 6.9f - 0.0015f * 1785.0f, 0.02);
+  f.ctrl.updatePhKFactor(7.0f, f.ctrl.ph_current_, 2.0f);
+  CHECK_EQ(f.ctrl.ph_K_, 0.9f);
+}
+
+TEST(ph_measuring, critical_is_judged_on_the_measured_value) {
+  ControllerFixture f;
+  f.ctrl.ph_attempt_count_ = 1;
+  // plume reads 4.4 for the first minute, the tank settles at 6.0
+  run_measuring(f, [](float t) { return t < 60 ? 4.4f : 6.0f; }, 600000);
+  CHECK(!f.ctrl.alerts().isActive("PH_CRITICAL"));
+  CHECK_NEAR(f.ctrl.ph_current_, 6.0f, 1e-4);
+
+  ControllerFixture g;
+  run_measuring(g, [](float) { return 4.8f; }, 600000);
+  CHECK(g.ctrl.alerts().isActive("PH_CRITICAL"));
 }

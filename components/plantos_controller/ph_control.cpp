@@ -130,29 +130,8 @@ void PlantOSController::handlePhMeasuring() {
             ph_readings_.push_back(ph);
             ESP_LOGD(TAG, "pH reading #%u: %.2f", (unsigned)ph_readings_.size(), ph);
 
-            // Check for critical pH (out of safe range 5.0-7.5)
-            if (ph < 5.0f || ph > 7.5f) {
-                ESP_LOGE(TAG, "CRITICAL pH %.2f (safe 5.0-7.5)", ph);
-
-                // Log critical pH event to PSM for persistence
-                if (psm_) {
-                    // Only log once per measurement cycle to avoid spam
-                    if (ph_readings_.size() == 1) {
-                        psm_->logEvent(psm_event::PH_CRITICAL, 2);  // 2 = ERROR status
-                    }
-                }
-
-                // Add alert to status logger
-                char alert_msg[48];
-                snprintf(alert_msg, sizeof(alert_msg), "pH outside safe range: %.2f (safe: 5.0-7.5)", ph);
-                alerts().raise("PH_CRITICAL", alert_msg);
-            } else {
-                // pH back in safe range - clear critical event if it exists
-                if (ph_readings_.size() == 1 && clearPsmEventIf(psm_event::PH_CRITICAL)) {
-                    alerts().resolve("PH_CRITICAL");
-                    ESP_LOGI(TAG, "pH back in safe range - PH_CRITICAL cleared");
-                }
-            }
+            // PH_CRITICAL is judged on the measured value at the end (a plume of acid passing the
+            // probe right after a dose must not raise it)
         } else {
             // Sensor has no value - implement retry logic with exponential backoff
             {
@@ -207,6 +186,27 @@ void PlantOSController::handlePhMeasuring() {
         return;
     }
 
+    // After a dose in this cycle: keep measuring until the pH has settled
+    const bool after_dose = ph_attempt_count_ > 0;
+    if (after_dose && !ph_readings_.empty()) {
+        const float drift = dosing_math::driftPerMin(ph_readings_, PH_STABLE_WINDOW, 5.0f);
+        if (drift < 0.0f || drift > PH_STABLE_DRIFT_PH_MIN) {
+            if (elapsed < PH_STABLE_MAX_MS) {
+                if (state_counter_ % 12 == 0 && state_counter_ != ph_stable_logged_counter_) {  // once a minute
+                    ph_stable_logged_counter_ = state_counter_;
+                    ESP_LOGI(TAG, "pH not settled yet after %u s (drift %.3f pH/min, now %.2f) - measuring on",
+                             (unsigned)(elapsed / 1000), drift, ph_readings_.back());
+                }
+                return;
+            }
+            ESP_LOGW(TAG, "pH not settled after %u min (drift %.3f pH/min) - using the last 30 s, no K learning",
+                     (unsigned)(PH_STABLE_MAX_MS / 60000), drift);
+            ph_cycle_unstable_ = true;
+        } else {
+            ESP_LOGI(TAG, "pH settled after %u s (drift %.3f pH/min)", (unsigned)(elapsed / 1000), drift);
+        }
+    }
+
     // Measurement period complete - calculate robust average
     if (ph_readings_.empty()) {
         ESP_LOGE(TAG, "No pH readings in the settle time - aborting correction");
@@ -228,8 +228,26 @@ void PlantOSController::handlePhMeasuring() {
         return;
     }
 
-    ph_current_ = calculateRobustPhAverage();
-    ESP_LOGI(TAG, "pH measured: %.2f (trimmed mean of %u readings)", ph_current_, (unsigned)ph_readings_.size());
+    if (after_dose) {
+        ph_current_ = dosing_math::robustAverageLast(ph_readings_, PH_STABLE_WINDOW);
+        ESP_LOGI(TAG, "pH measured: %.2f (trimmed mean of the last %u of %u readings)", ph_current_,
+                 (unsigned)std::min(ph_readings_.size(), PH_STABLE_WINDOW), (unsigned)ph_readings_.size());
+    } else {
+        ph_current_ = calculateRobustPhAverage();
+        ESP_LOGI(TAG, "pH measured: %.2f (trimmed mean of %u readings)", ph_current_, (unsigned)ph_readings_.size());
+    }
+
+    // Critical pH (outside the safe range 5.0-7.5) on the measured value
+    if (ph_current_ < 5.0f || ph_current_ > 7.5f) {
+        ESP_LOGE(TAG, "CRITICAL pH %.2f (safe 5.0-7.5)", ph_current_);
+        if (psm_) psm_->logEvent(psm_event::PH_CRITICAL, 2);  // 2 = ERROR status
+        char alert_msg[48];
+        snprintf(alert_msg, sizeof(alert_msg), "pH outside safe range: %.2f (safe: 5.0-7.5)", ph_current_);
+        alerts().raise("PH_CRITICAL", alert_msg);
+    } else if (clearPsmEventIf(psm_event::PH_CRITICAL)) {
+        alerts().resolve("PH_CRITICAL");
+        ESP_LOGI(TAG, "pH back in safe range - PH_CRITICAL cleared");
+    }
 
     transitionTo(ControllerState::PH_CALCULATING);
 }
@@ -344,6 +362,7 @@ void PlantOSController::handlePhCalculating() {
         ph_cycle_total_ml_ = 0.0f;
         ph_cycle_water_filled_ = false;
         ph_cycle_aborted_ = false;
+        ph_cycle_unstable_ = false;
     }
 
     ESP_LOGI(TAG, "pH correction attempt %u/%u: %.2f above %.2f, dose %.2f mL = %.2f s (cycle start pH %.2f)",
@@ -892,6 +911,10 @@ void PlantOSController::updatePhKFactor(float ph_before, float ph_after, float m
     }
     if (ph_cycle_aborted_) {
         ESP_LOGD(TAG, "K-factor update skipped: cycle was aborted");
+        return;
+    }
+    if (ph_cycle_unstable_) {
+        ESP_LOGI(TAG, "K-factor update skipped: the pH did not settle after the dose");
         return;
     }
 

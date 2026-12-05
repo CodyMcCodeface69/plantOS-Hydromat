@@ -573,7 +573,7 @@ Every `start*()` below also needs the functions of the active preset (see "Prese
 | IDLE               | No timeout                 | Continuous (automatic → NIGHT if night mode hours) |
 | NIGHT              | No timeout                 | Continuous (automatic → IDLE when hours end) |
 | ERROR              | 5 seconds                  | → INIT (automatic recovery) |
-| PH_MEASURING       | 30s (normal) / 5min (post EC feeding) / 10min (post water fill) | → PH_CALCULATING |
+| PH_MEASURING       | 30s (normal) / 5min (post EC feeding) / 10min (post water fill); **after a dose in the cycle** it then measures on until the pH has settled (mean of the last 30 s vs the 30 s before ≤ 0.015 pH/min), at most 30 min; the value is the trimmed mean of the last 30 s. Not settled after 30 min: last 30 s used, no K learning (`ph_cycle_unstable_`) | → PH_CALCULATING |
 | PH_INJECTING       | Calculated dose + 200ms    | → PH_MIXING |
 | PH_MIXING          | Tank-volume based, 30–600 s (`calculatePhMixingDuration`); without the preset's air pump × `no_air_pump_settle_factor` (max 20 min) | → PH_MEASURING (loop back to verify) |
 | EC_FEEDING         | Sum of pump on-times (dose / flow rate + 200 ms each) | → EC_MIXING (mother mix → IDLE) |
@@ -595,7 +595,8 @@ All actuator commands flow through ActuatorSafetyGate which provides:
 - **Soft-start/soft-stop**: PWM ramping to protect hardware
 
 ## 2. Critical pH Monitoring
-- If pH < 5.0 or pH > 7.5: log to PSM, add **PH_CRITICAL** alert, continue measuring
+- If the measured pH (end of PH_MEASURING, not single readings: an acid plume passing the probe right after a
+  dose read 4.4 on 05.12.2026) is < 5.0 or > 7.5: log to PSM, add **PH_CRITICAL** alert
 - pH range checked in PH_CALCULATING before correction
 - Max 5 correction attempts before aborting to IDLE
 - **PH_TOO_LOW** alert raised when pH is below target_min and cannot be corrected (no base pump)

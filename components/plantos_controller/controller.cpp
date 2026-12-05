@@ -756,6 +756,7 @@ void PlantOSController::resetPhCycle() {
     ph_cycle_total_ml_ = 0.0f;
     ph_cycle_water_filled_ = false;
     ph_cycle_aborted_ = false;
+    ph_cycle_unstable_ = false;
 }
 
 void PlantOSController::startPhCorrection() {

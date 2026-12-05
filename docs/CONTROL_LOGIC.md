@@ -36,6 +36,10 @@ code on 2026-11-14 (`controller.h`, `controller.cpp`, `plantOS.yaml`).
   over 4-6 h, no pump or valve ran), the `ACID_LEAK` warning asks to check the acid hose. Thresholds were
   replayed on the production pH of 14.11.-05.12.2026 (two multi-day falls of 0.5-0.9 pH without dosing
   were caught; 0.01 pH/h also fired on short dips around pH 7). Details: `FSMINFO.md` alerts.
+- After a dose the measurement waits until the pH has settled (≤ 0.015 pH/min over 30 s windows, max
+  30 min) instead of a fixed time. Without an air pump the acid first passes the probe as a plume:
+  05.12.2026, 2.22 mL in 5.5 L: 6.60 → 5.71 after 2 min → 6.19 after 10 min → ~6.23. The fixed 2.5 min
+  read 5.72, raised a false PH_OVERDOSE and taught K 0.90 → 0.68.
 - After dosing the tank is left to mix, then pH is measured again, for at most 5 attempts.
   Measuring waits longer after a refill (10 min) or an EC feeding (5 min) than normally (30 s).
 

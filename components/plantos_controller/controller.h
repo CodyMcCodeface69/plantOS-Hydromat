@@ -782,6 +782,15 @@ private:
     float ph_cycle_total_ml_{0.0f};             // Total mL dosed in correction cycle
     bool ph_cycle_water_filled_{false};         // Guard: water fill happened during cycle
     bool ph_cycle_aborted_{false};              // Guard: cycle was aborted
+    bool ph_cycle_unstable_{false};
+    uint32_t ph_stable_logged_counter_{0};      // throttles the "not settled yet" log to once a minute             // Guard: a post-dose measurement never settled (no K learning)
+    // After a dose the measurement runs until the pH settles: last 30 s vs the 30 s before must
+    // differ by <= PH_STABLE_DRIFT_PH_MIN (pH/min), at most PH_STABLE_MAX_MS. 0.015: on the curve below it
+    // settles at 6.19 after ~10 min (0.03: 6.10 after 6.5 min, end value 6.23). Without an air pump the
+    // acid first passes the probe as a plume (05.12.2026: 6.60 -> 5.71 after 2 min -> 6.2 after 10 min).
+    static constexpr size_t PH_STABLE_WINDOW = 6;          // readings (5 s apart) = 30 s
+    static constexpr float PH_STABLE_DRIFT_PH_MIN = 0.015f;
+    static constexpr uint32_t PH_STABLE_MAX_MS = 1800000;  // 30 min
     bool ph_post_fill_stabilize_{false};        // Use POST_FILL_STABILIZE_MS in PH_MEASURING (after water fill)
     bool ph_post_feed_stabilize_{false};        // Use POST_FEED_STABILIZE_MS in PH_MEASURING (after EC feeding)
     /// NVS key of the active preset's pH K: Anzucht "PhK0", Mutter "PhK1", Haupt "PhK" (the key from before presets)

@@ -209,5 +209,9 @@ calibration started from PAUSE (it returns to PAUSE), `plantos-alerts` sends not
 `⏸️ Hydromat in PAUSE: Alerts stumm…` on entry, `⏸️ Hydromat seit X in PAUSE…` every hour (not in
 quiet hours 23-07), `▶️ PAUSE beendet nach X` on exit. After the pause the vitals rules count from zero
 and firmware alerts that are still active are sent. State comes from the firmware's `State A -> B`
-log lines (`rules.py` `_pause_follow`, kelso commit `c8f8abb`).
+log lines (`rules.py` `_pause_follow`, kelso commits `c8f8abb`, follow-up for a service restart).
+
+Deploying `plantos-alerts`: `rules.toml` is mounted (`docker compose restart plantos-alerts` is enough);
+`rules.py` / `service.py` are copied into the image, so code changes need
+`docker compose up -d --build plantos-alerts`.
 

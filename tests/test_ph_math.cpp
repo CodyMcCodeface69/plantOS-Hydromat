@@ -378,8 +378,8 @@ TEST(ph_calculating, stops_after_five_attempts) {
   CHECK(f.ctrl.alerts().isActive("PH_MAX_ATTEMPTS"));
 }
 
-TEST(ph_calculating, max_attempts_still_learns_k) {
-  // K too low: 5 doses, pH only fell 6.9 -> 6.5. That acid still says how strong it is.
+TEST(ph_calculating, max_attempts_leaves_k_to_the_settle_watch) {
+  // K too low: 5 doses, pH only fell 6.9 -> 6.5. The settle watch of the last dose learns from it.
   ControllerFixture f;
   f.ctrl.ph_K_ = 0.07f;
   f.force_state(ControllerState::PH_CALCULATING);
@@ -388,11 +388,11 @@ TEST(ph_calculating, max_attempts_still_learns_k) {
   f.ctrl.ph_cycle_start_ph_ = 6.9f;
   f.ctrl.ph_cycle_total_ml_ = 4.0f;
   f.ctrl.handlePhCalculating();
-  // K_obs = 4 / (0.4 * 27.4) = 0.36496 ; K_new = 0.2 * 0.36496 + 0.8 * 0.07 = 0.12899
-  CHECK_NEAR(f.ctrl.ph_K_, 0.12899f, 1e-4);
+  CHECK(f.ctrl.alerts().isActive("PH_MAX_ATTEMPTS"));
+  CHECK_EQ(f.ctrl.ph_K_, 0.07f);
 }
 
-TEST(ph_calculating, overshoot_learns_k_and_raises_overdose) {
+TEST(ph_calculating, overshoot_raises_overdose_k_comes_later) {
   // 05.12.2026 replayed: 10 mL in 5.5 L, pH 6.74 -> 5.02, target 5.8-6.2
   ControllerFixture f;
   f.hal.tank_volume_delta = 5.5f;
@@ -406,9 +406,7 @@ TEST(ph_calculating, overshoot_learns_k_and_raises_overdose) {
   CHECK_EQ(f.ctrl.getCurrentState(), ControllerState::IDLE);
   CHECK(f.ctrl.alerts().isActive("PH_TOO_LOW"));
   CHECK(f.ctrl.alerts().isActive("PH_OVERDOSE"));
-  // overshoot weight 0.5: 0.5 * 1.0571 + 0.5 * 1.5 = 1.2786
-  CHECK_NEAR(f.ctrl.ph_K_, 1.2786f, 1e-3);
-  CHECK_NEAR(f.psm.loadFloat("PhK", -1.0f), 1.2786f, 1e-3);
+  CHECK_EQ(f.ctrl.ph_K_, 1.5f);  // learned by the settle watch from the end value
 }
 
 TEST(ph_calculating, too_low_without_dose_is_no_overdose) {
@@ -448,7 +446,7 @@ TEST(ph_live_alerts, low_live_ph_keeps_them) {
   CHECK(f.ctrl.alerts().isActive("PH_CRITICAL"));
 }
 
-TEST(ph_calculating, learns_k_when_back_in_range_after_dosing) {
+TEST(ph_calculating, back_in_range_after_dosing_learns_nothing_yet) {
   ControllerFixture f;
   f.ctrl.ph_K_ = 0.07f;
   f.force_state(ControllerState::PH_CALCULATING);
@@ -458,94 +456,195 @@ TEST(ph_calculating, learns_k_when_back_in_range_after_dosing) {
   f.ctrl.ph_cycle_total_ml_ = 1.5f;
   f.ctrl.handlePhCalculating();
   CHECK_EQ(f.ctrl.getCurrentState(), ControllerState::IDLE);
-  CHECK_NEAR(f.ctrl.ph_K_, 0.074248f, 1e-5);  // same numbers as ph_k_factor.ema_update_*
+  CHECK_EQ(f.ctrl.ph_K_, 0.07f);  // the settle watch learns 60 min after the dose
 }
 
 // ---------------------------------------------------------------------------
-// PH_MEASURING after a dose: measure until settled (05.12.2026, Mutter, no air pump)
+// PH_MEASURING after a dose: predicted end value (ph_settle.h), 05.12.2026 Mutter
 // ---------------------------------------------------------------------------
 
 namespace {
-// Influx 05.12.2026 18:50-18:59 after 2.22 mL in 5.5 L, minute means, linearly interpolated;
-// t = seconds since PH_MEASURING started (123 s after the dose).
-float plume_curve(float t_s) {
-  static const float T[] = {0, 60, 120, 180, 240, 300, 360, 420, 480, 600, 900, 1200};
-  static const float P[] = {5.71f, 5.75f, 5.89f, 5.97f, 6.02f, 6.06f, 6.09f, 6.12f, 6.15f, 6.19f, 6.22f, 6.23f};
-  for (int i = 1; i < 12; i++)
-    if (t_s <= T[i]) return P[i - 1] + (P[i] - P[i - 1]) * (t_s - T[i - 1]) / (T[i] - T[i - 1]);
-  return P[11];
+// The 18:50 dose as fitted (2.22 mL in 5.5 L from pH 6.60): plume bottom 5.65 at 115 s, then
+// 6.386 - 0.348 e^(-t/2 min) - 0.401 e^(-t/15 min), with +-0.005 probe noise.
+float dose_curve(float t_s) {
+  if (t_s < 115.0f) return 6.60f - (6.60f - 5.637f) * t_s / 115.0f;
+  float x = t_s - 115.0f;
+  return 6.386f - 0.348f * std::exp(-x / 120.0f) - 0.401f * std::exp(-x / 900.0f) +
+         0.005f * std::sin(t_s * 0.37f);
 }
-void run_measuring(ControllerFixture &f, const std::function<float(float)> &ph_at, uint32_t max_ms) {
+// PH_MEASURING after a dose that ended `mix_s` ago, readings from `ph_at(seconds since the dose)`
+void run_measuring(ControllerFixture &f, const std::function<float(float)> &ph_at, uint32_t max_ms,
+                   bool dosed = true, uint32_t mix_s = 62) {
+  if (dosed) {
+    f.ctrl.ph_attempt_count_ = 1;
+    f.ctrl.ph_dose_end_ms_ = esphome::millis() - mix_s * 1000;
+  }
+  const uint32_t dose_end = f.ctrl.ph_dose_end_ms_;
   f.force_state(ControllerState::PH_MEASURING);
   uint32_t start = esphome::millis();
   while (f.ctrl.getCurrentState() == ControllerState::PH_MEASURING && esphome::millis() - start < max_ms) {
-    f.hal.ph = ph_at((esphome::millis() - start) / 1000.0f);
+    f.hal.ph = ph_at((esphome::millis() - dose_end) / 1000.0f);
     f.ctrl.handlePhMeasuring();
     host::advance_millis(250);
   }
 }
 }  // namespace
 
-TEST(dosing_math, drift_per_min) {
-  std::vector<float> r(12, 6.0f);
-  CHECK_NEAR(plantos_controller::dosing_math::driftPerMin(r, 6, 5.0f), 0.0f, 1e-6);
-  for (int i = 6; i < 12; i++) r[i] = 6.03f;  // last 30 s 0.03 above the 30 s before
-  CHECK_NEAR(plantos_controller::dosing_math::driftPerMin(r, 6, 5.0f), 0.06f, 1e-4);  // 0.03 per half minute
-  CHECK_EQ(plantos_controller::dosing_math::driftPerMin(std::vector<float>(11, 6.0f), 6, 5.0f), -1.0f);
+TEST(dosing_math, robust_average_last) {
   CHECK_NEAR(plantos_controller::dosing_math::robustAverageLast({1.0f, 1.0f, 6.0f, 6.1f, 6.2f}, 3), 6.1f, 1e-5);
 }
 
-TEST(ph_measuring, after_dose_waits_until_settled_2026_12_05) {
+TEST(ph_measuring, after_dose_predicts_the_end_value_2026_12_05) {
   ControllerFixture f;
   f.hal.tank_volume_delta = 5.5f;
   f.ctrl.ph_K_ = 0.9f;
-  f.ctrl.ph_attempt_count_ = 1;
   f.ctrl.ph_cycle_start_ph_ = 6.60f;
   f.ctrl.ph_cycle_total_ml_ = 2.22f;
-  run_measuring(f, plume_curve, 2400000);
+  uint32_t dose_end = esphome::millis() - 62000;
+  run_measuring(f, dose_curve, 2400000);
   CHECK_EQ(f.ctrl.getCurrentState(), ControllerState::PH_CALCULATING);
-  // Old code: 5.72 after 30 s -> false PH_OVERDOSE, K 0.90 -> 0.68. Now it waits for the settled tank.
-  CHECK(f.ctrl.ph_current_ > 6.15f);  // 6.19 after ~10 min; the tank ends at ~6.23
+  // Old code: 5.72 at 2.5 min -> false PH_OVERDOSE, K 0.90 -> 0.68; drift rule: 6.19 at 10 min.
+  CHECK(f.ctrl.ph_prediction_valid_);
+  CHECK_NEAR(f.ctrl.ph_current_, 6.386f, 0.06);
+  CHECK(esphome::millis() - dose_end <= 12 * 60000);
   CHECK(!f.ctrl.ph_cycle_unstable_);
   f.ctrl.handlePhCalculating();
   CHECK(!f.ctrl.alerts().isActive("PH_OVERDOSE"));
   CHECK(!f.ctrl.alerts().isActive("PH_CRITICAL"));
+  CHECK_EQ(f.ctrl.ph_K_, 0.9f);  // nothing learned in the cycle
+}
+
+TEST(ph_measuring, learned_taus_are_used) {
+  ControllerFixture f;
+  f.ctrl.ph_tau2_s_ = 1800.0f;  // too long slow phase: predicts too high
+  uint32_t dose_end = esphome::millis() - 62000;
+  run_measuring(f, dose_curve, 2400000);
+  ControllerFixture g;
+  uint32_t dose_end_g = esphome::millis() - 62000;
+  run_measuring(g, dose_curve, 2400000);
+  CHECK(std::fabs(g.ctrl.ph_current_ - 6.386f) < std::fabs(f.ctrl.ph_current_ - 6.386f));
 }
 
 TEST(ph_measuring, first_measurement_stays_30_s) {
   ControllerFixture f;
   uint32_t start = esphome::millis();
-  run_measuring(f, [](float t) { return 6.6f - 0.01f * t; }, 600000);  // drifting, but no dose yet
+  run_measuring(f, [](float t) { return 6.6f - 0.01f * t; }, 600000, false);  // no dose yet
   CHECK_EQ(f.ctrl.getCurrentState(), ControllerState::PH_CALCULATING);
   CHECK(esphome::millis() - start <= 31000);
 }
 
-TEST(ph_measuring, never_settles_uses_last_window_and_learns_nothing) {
+TEST(ph_measuring, no_prediction_falls_back_after_30_min) {
   ControllerFixture f;
-  f.ctrl.ph_K_ = 0.9f;
-  f.ctrl.ph_attempt_count_ = 1;
-  f.ctrl.ph_cycle_start_ph_ = 7.0f;
-  f.ctrl.ph_cycle_total_ml_ = 2.0f;
-  uint32_t start = esphome::millis();
-  run_measuring(f, [](float t) { return 6.9f - 0.0015f * t; }, 2400000);  // 0.09 pH/min, for ever
+  uint32_t dose_end = esphome::millis() - 62000;
+  // falls on and on (no plume rise at all)
+  run_measuring(f, [](float t) { return 6.9f - 0.0015f * t; }, 2400000);
   CHECK_EQ(f.ctrl.getCurrentState(), ControllerState::PH_CALCULATING);
-  CHECK(esphome::millis() - start >= 1800000);
-  CHECK(esphome::millis() - start < 1801000);
+  CHECK(esphome::millis() - dose_end >= 1800000);
+  CHECK(esphome::millis() - dose_end < 1801000);
   CHECK(f.ctrl.ph_cycle_unstable_);
   CHECK_NEAR(f.ctrl.ph_current_, 6.9f - 0.0015f * 1785.0f, 0.02);
-  f.ctrl.updatePhKFactor(7.0f, f.ctrl.ph_current_, 2.0f);
-  CHECK_EQ(f.ctrl.ph_K_, 0.9f);
 }
 
 TEST(ph_measuring, critical_is_judged_on_the_measured_value) {
   ControllerFixture f;
-  f.ctrl.ph_attempt_count_ = 1;
-  // plume reads 4.4 for the first minute, the tank settles at 6.0
-  run_measuring(f, [](float t) { return t < 60 ? 4.4f : 6.0f; }, 600000);
+  // plume reads 4.4 for the first 2 minutes, the tank settles at 6.0
+  run_measuring(f, [](float t) { return t < 120 ? 4.4f + 0.0001f * t : 6.0f + 0.002f * std::sin(t); }, 2400000);
   CHECK(!f.ctrl.alerts().isActive("PH_CRITICAL"));
-  CHECK_NEAR(f.ctrl.ph_current_, 6.0f, 1e-4);
+  CHECK_NEAR(f.ctrl.ph_current_, 6.0f, 0.02);
 
   ControllerFixture g;
-  run_measuring(g, [](float) { return 4.8f; }, 600000);
+  run_measuring(g, [](float) { return 4.8f; }, 600000, false);
   CHECK(g.ctrl.alerts().isActive("PH_CRITICAL"));
+}
+
+TEST(ph_mixing, not_stretched_without_a_plantos_air_pump) {
+  ControllerFixture f;
+  f.hal.tank_volume_delta = 5.5f;
+  uint32_t with_air = f.ctrl.calculatePhMixingDuration();
+  auto v = f.ctrl.profile_.current();
+  v.mask = 0;  // no air pump (Mutter: its own pump runs all the time)
+  f.ctrl.profile_.set_current(v);
+  f.hal.tank_volume_delta = 5.5f;
+  CHECK_EQ(f.ctrl.calculatePhMixingDuration(), with_air);
+  CHECK_NEAR(with_air, 61700, 200);
+}
+
+// ---------------------------------------------------------------------------
+// Settle watch: 60 min after the last dose -> tau1/tau2 and K from the end value
+// ---------------------------------------------------------------------------
+
+namespace {
+// Start the watch for a dose that just ended, then run loop()-like updates for `minutes`
+void run_watch(ControllerFixture &f, const std::function<float(float)> &ph_at, int minutes, float start_ph,
+               float ml, bool start = true) {
+  if (start) {
+    f.ctrl.ph_cycle_start_ph_ = start_ph;
+    f.ctrl.ph_cycle_total_ml_ = ml;
+    f.ctrl.startPhSettleWatch();
+  }
+  const uint32_t t0 = f.ctrl.settle_.start_ms;
+  for (int i = 0; i < minutes * 12 && f.ctrl.settle_.active; i++) {
+    f.hal.ph = ph_at((esphome::millis() - t0) / 1000.0f);
+    f.ctrl.updatePhSettleWatch();
+    host::advance_millis(5000);
+  }
+  for (int i = 0; i < 1000 && f.ctrl.settle_.active; i++) f.ctrl.updatePhSettleWatch();  // the grid fit
+}
+}  // namespace
+
+TEST(ph_settle_watch, learns_k_and_taus_from_the_end_value) {
+  ControllerFixture f;
+  f.hal.tank_volume_delta = 5.5f;
+  f.force_state(ControllerState::IDLE);
+  f.ctrl.ph_K_ = 0.9f;
+  run_watch(f, dose_curve, 62, 6.60f, 2.22f);
+  CHECK(!f.ctrl.settle_.active);
+  CHECK_NEAR(f.ctrl.settle_.fit.best().end, 6.386f, 0.02);
+  // K_obs = 2.22 / ((6.60 - 6.386) * 5.5) = 1.886 ; 0.2 * 1.886 + 0.8 * 0.9 = 1.097
+  CHECK_NEAR(f.ctrl.ph_K_, 1.097f, 0.05);
+  CHECK_NEAR(f.psm.loadFloat("PhK", -1.0f), f.ctrl.ph_K_, 1e-6);
+  // taus move 30 % toward the fitted 2 / 15 min
+  CHECK(f.ctrl.ph_tau1_s_ >= 100.0f && f.ctrl.ph_tau1_s_ <= 140.0f);
+  CHECK(f.ctrl.ph_tau2_s_ >= 950.0f && f.ctrl.ph_tau2_s_ < 1080.0f);
+  CHECK_NEAR(f.psm.loadFloat("PhTb", -1.0f), f.ctrl.ph_tau2_s_, 1e-3);
+  CHECK(!f.ctrl.alerts().isActive("PH_OVERDOSE"));
+}
+
+TEST(ph_settle_watch, end_below_target_is_an_overdose_and_weighs_more) {
+  ControllerFixture f;  // day 1 target 5.8 .. 6.2
+  f.hal.tank_volume_delta = 5.5f;
+  f.force_state(ControllerState::IDLE);
+  f.ctrl.ph_K_ = 0.9f;
+  run_watch(f, [](float t) { return dose_curve(t) - 0.75f; }, 62, 6.60f, 2.22f);  // ends at 5.64
+  CHECK(f.ctrl.alerts().isActive("PH_OVERDOSE"));
+  // K_obs = 2.22 / (0.964 * 5.5) = 0.419 ; 0.5 * 0.419 + 0.5 * 0.9 = 0.659
+  CHECK_NEAR(f.ctrl.ph_K_, 0.659f, 0.03);
+}
+
+TEST(ph_settle_watch, a_pump_or_valve_aborts_it) {
+  ControllerFixture f;
+  f.hal.tank_volume_delta = 5.5f;
+  f.force_state(ControllerState::IDLE);
+  f.ctrl.ph_K_ = 0.9f;
+  run_watch(f, dose_curve, 20, 6.60f, 2.22f);
+  CHECK(f.ctrl.settle_.active);
+  f.gate.executeCommand("WaterValve", true, 2);
+  f.gate.executeCommand("WaterValve", false, 0);
+  run_watch(f, dose_curve, 45, 0, 0, false);
+  CHECK(!f.ctrl.settle_.active);
+  CHECK_EQ(f.ctrl.ph_K_, 0.9f);
+  CHECK_EQ(f.ctrl.ph_tau2_s_, plantos_controller::ph_settle::DEFAULT_TAU2_S);
+}
+
+TEST(ph_settle_watch, pause_aborts_it_a_ph_check_does_not) {
+  ControllerFixture f;
+  f.hal.tank_volume_delta = 5.5f;
+  f.force_state(ControllerState::PH_MEASURING);  // the cycle measures on: no abort
+  f.ctrl.ph_K_ = 0.9f;
+  run_watch(f, dose_curve, 10, 6.60f, 2.22f);
+  CHECK(f.ctrl.settle_.active);
+  f.force_state(ControllerState::PAUSE);
+  run_watch(f, dose_curve, 1, 0, 0, false);
+  CHECK(!f.ctrl.settle_.active);
+  CHECK_EQ(f.ctrl.ph_K_, 0.9f);
 }

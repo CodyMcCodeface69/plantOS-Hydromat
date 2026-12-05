@@ -31,10 +31,6 @@ struct KUpdate {
 KUpdate phKUpdate(float ml_total, float ph_delta, float tank_L, float k_current,
                   float alpha, float k_min, float k_max);
 
-/// Drift of a reading series in units per minute: |mean(last `window`) - mean(the `window` before)|
-/// over `window` readings taken every `interval_s`. Needs 2 * window readings, else returns -1.
-float driftPerMin(const std::vector<float> &readings, size_t window, float interval_s);
-
 /// Trimmed mean (robustAverage) of the last `n` readings (all of them when there are fewer).
 float robustAverageLast(const std::vector<float> &readings, size_t n);
 

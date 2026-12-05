@@ -473,7 +473,7 @@ FEED OPERATION (complete sequence: Fill → Nutrients → pH)
 | ERROR              | - Turn OFF all pumps (safety) |
 | PH_PROCESSING      | - None (read pH sensor only) |
 | PH_MEASURING       | - Turn OFF all pumps (for accurate pH reading) |
-| PH_CALCULATING     | - None (calculation only). Dose = (pH − 5.85) × L × K × 0.6, max 0.5 mL/L and 10 mL. Ends a dosed cycle with a K update: in range (α 0.2), below target_min = overshoot (α 0.5, **PH_OVERDOSE** + PH_TOO_LOW), max attempts (α 0.2, **PH_MAX_ATTEMPTS**) |
+| PH_CALCULATING     | - None (calculation only). Dose = (pH − 5.85) × L × K × 0.6, max 0.5 mL/L and 10 mL. Below target_min after a dose: **PH_OVERDOSE** + PH_TOO_LOW; max attempts: **PH_MAX_ATTEMPTS**. **No K learning in the cycle**: the settle watch learns K 60 min after the last dose (below) |
 | PH_INJECTING       | - Turn ON AcidPump (duration: calculated dose in mL → seconds)<br>- AirPump: **DISABLED** (test results showed no benefit; re-enable if mixing drift observed) |
 | PH_MIXING          | - Turn OFF AcidPump<br>- AirPump: **DISABLED** (same as above; cycling restore also commented out) |
 | PH_CALIBRATING     | - None (sensor calibration only, no actuators) |
@@ -573,9 +573,9 @@ Every `start*()` below also needs the functions of the active preset (see "Prese
 | IDLE               | No timeout                 | Continuous (automatic → NIGHT if night mode hours) |
 | NIGHT              | No timeout                 | Continuous (automatic → IDLE when hours end) |
 | ERROR              | 5 seconds                  | → INIT (automatic recovery) |
-| PH_MEASURING       | 30s (normal) / 5min (post EC feeding) / 10min (post water fill); **after a dose in the cycle** it then measures on until the pH has settled (mean of the last 30 s vs the 30 s before ≤ 0.015 pH/min), at most 30 min; the value is the trimmed mean of the last 30 s. Not settled after 30 min: last 30 s used, no K learning (`ph_cycle_unstable_`) | → PH_CALCULATING |
+| PH_MEASURING       | 30s (normal) / 5min (post EC feeding) / 10min (post water fill); **after a dose in the cycle** it then measures on until the end value of the settling pH can be predicted (`ph_settle.h`: from the plume minimum, pH = end − a·e^(−t/τ1) − b·e^(−t/τ2) with the preset's learned τ1/τ2; first try 8 min after the dose; trusted when rms ≤ 0.05, not below the reading, ≤ 0.6 above it and moved ≤ 0.03 in the last minute; typically 9–18 min). The value is the predicted end. None after 30 min since the dose: trimmed mean of the last 30 s (`ph_cycle_unstable_`) | → PH_CALCULATING |
 | PH_INJECTING       | Calculated dose + 200ms    | → PH_MIXING |
-| PH_MIXING          | Tank-volume based, 30–600 s (`calculatePhMixingDuration`); without the preset's air pump × `no_air_pump_settle_factor` (max 20 min) | → PH_MEASURING (loop back to verify) |
+| PH_MIXING          | Tank-volume based, 30–600 s (`calculatePhMixingDuration`), no longer stretched without a PlantOS air pump (PH_MEASURING waits for the prediction) | → PH_MEASURING (loop back to verify) |
 | EC_FEEDING         | Sum of pump on-times (dose / flow rate + 200 ms each) | → EC_MIXING (mother mix → IDLE) |
 | EC_MIXING          | 300 s; without the preset's air pump × `no_air_pump_settle_factor` (max 20 min) | → EC_MEASURING |
 | EC_MEASURING       | 30 s settle | → PH_PROCESSING (in range or attempts used up, EC_LOW alert) or retry |
@@ -605,6 +605,15 @@ All actuator commands flow through ActuatorSafetyGate which provides:
 - **PH_OVERDOSE** raised together with PH_TOO_LOW when this cycle's acid caused it (start pH, end pH, mL, L,
   K in use, K seen). Clears like PH_TOO_LOW.
 - **PH_CRITICAL** (live pH outside 5.0-7.5 during PH_MEASURING) also clears in IDLE after 10 good live checks
+
+**pH settle watch** (`updatePhSettleWatch()`, from `loop()`, independent of the state): each acid dose that ends
+starts it (a further dose restarts it). It records the live pH every 15 s for 60 min, then fits τ1/τ2 on a grid
+(one grid point per loop, no FPU) from the plume minimum on and
+- moves τ1/τ2 of the preset 30 % toward the fit (only a clear two-phase rise: ≥ 0.1 pH, fit rms ≤ 0.03), NVS;
+- learns K from cycle start pH → fitted end value (last readings if the fit is off), α 0.2, below target_min α 0.5
+  and **PH_OVERDOSE**; otherwise resolves PH_OVERDOSE / PH_TOO_LOW.
+Aborted (nothing learned) when an acid, nutrient, water or drain actuator is switched ON, on a preset switch, a
+calibration, PAUSE, SHUTDOWN or ERROR. The 2-hourly pH check and other states keep it running.
   in a row (and drops the PSM `PH_CRITICAL` event)
 - **PH_MAX_ATTEMPTS** raised when 5 attempts did not reach the range; cleared by the next cycle in range
 - **ACID_LEAK** (warning): live pH falls steadily in an untouched tank (`updateAcidLeakCheck()`, once a minute,
@@ -715,7 +724,8 @@ A preset has:
 | Function mask (`NUTRIENTS`, `WATER_FILL`, `DRAIN`, `AIR_PUMP`, `GROW_LIGHT`) | same | UI switches "Function ..." (active preset) |
 | Calendar (phases, light window, doses, EC target) | `calendar_manager: calendars:` (same name) | YAML only (reflash) |
 | Grow day / sync date | calendar_manager slot per calendar (NVS) | "Restart Grow (Day 1)", "Calendar Day +1/-1" |
-| pH K-factor (acid strength vs. the tank's buffering) | NVS `PhK0` Anzucht / `PhK1` Mutter / `PhK` Haupt; missing → YAML `ph_k_factor` | slider "pH K-Factor" (active preset); learned after each dosed cycle |
+| pH K-factor (acid strength vs. the tank's buffering) | NVS `PhK0` Anzucht / `PhK1` Mutter / `PhK` Haupt; missing → YAML `ph_k_factor` | slider "pH K-Factor" (active preset); learned by the settle watch 60 min after the last dose |
+| pH settle τ1/τ2 (how fast the pH settles after a dose) | NVS `PhTa0/PhTb0` Anzucht, `PhTa1/PhTb1` Mutter, `PhTa/PhTb` Haupt; missing → 2 / 18 min | learned by the settle watch; log + status report only |
 
 pH measurement and pH correction (probe + acid pump) are always available. Global, not per preset:
 night mode, auto switches (Auto pH / Auto EC/Feeding / Auto Water Level / Auto Reservoir Change),
@@ -789,7 +799,7 @@ On a switch, in this order:
    attempts, doses, manual mode, mother-mix and reservoir-change flags), the 12 h EC feeding guard
    (`last_ec_feeding_timestamp_`), the pH/EC plausibility history (no jump alert across tanks) and
    the cached auto-feed day / reservoir week (reloaded from the new preset's keys).
-   The pH K-factor of the new preset is loaded (`loadPhKForActivePreset()`) and shown on the slider.
+   The pH K-factor and settle τ1/τ2 of the new preset are loaded (`loadPhKForActivePreset()`), K is shown on the slider.
    Not reset: the pH check slot schedule (clock-based), the EC K-factor (global), the auto switches.
 5. The new calendar catches up by date at once (`sync_to_date`), and the grow light is
    re-evaluated in the same loop.

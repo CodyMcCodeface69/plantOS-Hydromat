@@ -35,18 +35,6 @@ KUpdate phKUpdate(float ml_total, float ph_delta, float tank_L, float k_current,
     return {K_observed, K_new};
 }
 
-float driftPerMin(const std::vector<float> &readings, size_t window, float interval_s) {
-    if (window == 0 || readings.size() < 2 * window || interval_s <= 0.0f) return -1.0f;
-    float last = 0.0f, prev = 0.0f;
-    const size_t n = readings.size();
-    for (size_t i = 0; i < window; i++) {
-        last += readings[n - 1 - i];
-        prev += readings[n - 1 - window - i];
-    }
-    const float diff = std::fabs(last - prev) / static_cast<float>(window);
-    return diff / (window * interval_s / 60.0f);
-}
-
 float robustAverageLast(const std::vector<float> &readings, size_t n) {
     if (readings.size() <= n) return robustAverage(readings);
     return robustAverage(std::vector<float>(readings.end() - n, readings.end()));

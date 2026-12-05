@@ -8,6 +8,7 @@
 #include "esphome/components/alert_service/alert_service.h"
 #include "grow_profile.h"
 #include "acid_leak.h"
+#include "ph_settle.h"
 #include "esphome/components/persistent_state_manager/psm_events.h"
 #include <memory>
 #include <string>
@@ -782,15 +783,51 @@ private:
     float ph_cycle_total_ml_{0.0f};             // Total mL dosed in correction cycle
     bool ph_cycle_water_filled_{false};         // Guard: water fill happened during cycle
     bool ph_cycle_aborted_{false};              // Guard: cycle was aborted
-    bool ph_cycle_unstable_{false};
-    uint32_t ph_stable_logged_counter_{0};      // throttles the "not settled yet" log to once a minute             // Guard: a post-dose measurement never settled (no K learning)
-    // After a dose the measurement runs until the pH settles: last 30 s vs the 30 s before must
-    // differ by <= PH_STABLE_DRIFT_PH_MIN (pH/min), at most PH_STABLE_MAX_MS. 0.015: on the curve below it
-    // settles at 6.19 after ~10 min (0.03: 6.10 after 6.5 min, end value 6.23). Without an air pump the
-    // acid first passes the probe as a plume (05.12.2026: 6.60 -> 5.71 after 2 min -> 6.2 after 10 min).
-    static constexpr size_t PH_STABLE_WINDOW = 6;          // readings (5 s apart) = 30 s
-    static constexpr float PH_STABLE_DRIFT_PH_MIN = 0.015f;
-    static constexpr uint32_t PH_STABLE_MAX_MS = 1800000;  // 30 min
+    bool ph_cycle_unstable_{false};             // a post-dose measurement found no trustworthy end value
+    // After a dose PH_MEASURING predicts the end value of the settling pH (ph_settle.h) with the
+    // preset's learned tau1/tau2 instead of waiting for it; no trustworthy prediction after
+    // PH_STABLE_MAX_MS -> the last PH_STABLE_WINDOW readings, ph_cycle_unstable_.
+    static constexpr size_t PH_STABLE_WINDOW = 6;              // readings (5 s apart) = 30 s
+    static constexpr uint32_t PH_STABLE_MAX_MS = 1800000;      // 30 min after the dose
+    static constexpr uint32_t PH_PREDICT_AFTER_DOSE_MS = 480000;  // first prediction 8 min after the dose
+    std::vector<float> ph_reading_t_;           // seconds since the dose, one per ph_readings_ entry
+    uint32_t ph_dose_end_ms_{0};                // when the last acid dose of the cycle ended
+    ph_settle::Predictor ph_predictor_;
+    bool ph_prediction_valid_{false};
+    float ph_prediction_{0.0f};
+    uint32_t ph_prediction_logged_ms_{0};
+    float ph_tau1_s_{ph_settle::DEFAULT_TAU1_S};  // learned per preset (NVS PhTa*/PhTb*)
+    float ph_tau2_s_{ph_settle::DEFAULT_TAU2_S};
+
+    // Background record of the pH for 60 min after the last dose (any state), then a grid fit of
+    // tau1/tau2 and K learning from the fitted end value. Aborted when a pump or valve that changes
+    // the tank runs, on a preset switch, calibration, PAUSE, SHUTDOWN, ERROR.
+    struct PhSettleWatch {
+        static constexpr size_t CAP = 241;  // 60 min every 15 s
+        bool active{false};
+        bool fitting{false};
+        uint32_t start_ms{0};
+        uint32_t last_sample_ms{0};
+        uint32_t on_counts{0};
+        uint8_t preset{0};
+        float start_ph{0.0f};
+        float total_ml{0.0f};
+        size_t n{0};
+        size_t i0{0};
+        float t[CAP]{};
+        float ph[CAP]{};
+        ph_settle::TauFit fit;
+    };
+    PhSettleWatch settle_;
+    static constexpr uint32_t PH_SETTLE_WATCH_MS = 3600000;
+    static constexpr uint32_t PH_SETTLE_SAMPLE_MS = 15000;
+    void startPhSettleWatch();
+    void updatePhSettleWatch();       // from loop()
+    void finishPhSettleWatch();
+    void abortPhSettleWatch(const char *why);
+    /// Sum of the ON counts of the actuators that change the tank (acid, nutrients, water in/out)
+    uint32_t tankActuatorOnCounts() const;
+    const char *phTauKey(int which) const;  // which 1 or 2
     bool ph_post_fill_stabilize_{false};        // Use POST_FILL_STABILIZE_MS in PH_MEASURING (after water fill)
     bool ph_post_feed_stabilize_{false};        // Use POST_FEED_STABILIZE_MS in PH_MEASURING (after EC feeding)
     /// NVS key of the active preset's pH K: Anzucht "PhK0", Mutter "PhK1", Haupt "PhK" (the key from before presets)
@@ -1118,8 +1155,6 @@ private:
      * @param ml_total Total mL of acid dosed in cycle
      */
     void updatePhKFactor(float ph_before, float ph_after, float ml_total, float alpha = PH_K_EMA_ALPHA);
-    /// Learn K from a dosed cycle that ends (in range, overshoot, max attempts); no-op without a dose
-    void learnPhKFromCycle(float alpha);
     /// Live pH in IDLE: resolve PH_CRITICAL / PH_TOO_LOW / PH_OVERDOSE once it is good for 10 min (health_checks.cpp)
     void checkPhAlertsFromLiveValue(float ph);
     /// Once a minute from loop(): live pH trend in an untouched tank -> ACID_LEAK (health_checks.cpp)

@@ -36,10 +36,19 @@ code on 2026-11-14 (`controller.h`, `controller.cpp`, `plantOS.yaml`).
   over 4-6 h, no pump or valve ran), the `ACID_LEAK` warning asks to check the acid hose. Thresholds were
   replayed on the production pH of 14.11.-05.12.2026 (two multi-day falls of 0.5-0.9 pH without dosing
   were caught; 0.01 pH/h also fired on short dips around pH 7). Details: `FSMINFO.md` alerts.
-- After a dose the measurement waits until the pH has settled (≤ 0.015 pH/min over 30 s windows, max
-  30 min) instead of a fixed time. Without an air pump the acid first passes the probe as a plume:
-  05.12.2026, 2.22 mL in 5.5 L: 6.60 → 5.71 after 2 min → 6.19 after 10 min → ~6.23. The fixed 2.5 min
-  read 5.72, raised a false PH_OVERDOSE and taught K 0.90 → 0.68.
+- After a dose the acid first passes the probe as a plume (acid hose and probe on the same side of
+  the tank), then the pH rises in two phases (`ph_settle.h`):
+  `pH(t) = end − a·e^(−t/τ1) − b·e^(−t/τ2)`, τ1 ≈ 2 min (acid spreading), τ2 ≈ 15–21 min (most likely
+  CO2 leaving the water; Mutter with its air pump running all the time). 05.12.2026, 5.5 L:
+  2.22 mL: 6.60 → 5.65 (plume) → 6.39, fit rms 0.004; 6.1 mL: 7.09 → 4.29 → 6.78, rms 0.017;
+  10 mL down to pH 4.8: hardly any slow phase (no buffer left).
+  The fixed 2.5 min read 5.72 (false PH_OVERDOSE, K 0.90 → 0.68); a "settled" rule (≤ 0.015 pH/min)
+  stopped at 6.19, 0.2 too low.
+- So PH_MEASURING predicts `end` with the preset's learned τ1/τ2 (three linear unknowns) and trusts it
+  once it holds still for a minute; replayed on the three doses: 9.4 min → 6.42 (end 6.39), 18 min →
+  6.58 (end 6.78, errs low = safe), 17 min → 4.79. A free four-parameter fit needs 25–30 min of data.
+- K and τ1/τ2 are learned only from the full curve: the settle watch records 60 min after the last dose
+  and fits τ1/τ2 on a grid (FSMINFO.md "pH settle watch").
 - After dosing the tank is left to mix, then pH is measured again, for at most 5 attempts.
   Measuring waits longer after a refill (10 min) or an EC feeding (5 min) than normally (30 s).
 

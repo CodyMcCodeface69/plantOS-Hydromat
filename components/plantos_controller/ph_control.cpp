@@ -106,6 +106,9 @@ void PlantOSController::handlePhMeasuring() {
         ph_post_feed_stabilize_ = false;
 
         ph_readings_.clear(); // Reset readings buffer
+        ph_reading_t_.clear();
+        ph_predictor_.reset();
+        ph_prediction_valid_ = false;
 
         // Send temperature compensation before starting pH measurements
         sendTemperatureCompensation();
@@ -129,6 +132,31 @@ void PlantOSController::handlePhMeasuring() {
             float ph = readPH();
             ph_readings_.push_back(ph);
             ESP_LOGD(TAG, "pH reading #%u: %.2f", (unsigned)ph_readings_.size(), ph);
+            if (ph_attempt_count_ > 0) {
+                const uint32_t since_dose = esphome::millis() - ph_dose_end_ms_;
+                ph_reading_t_.push_back(since_dose / 1000.0f);
+                if (since_dose >= PH_PREDICT_AFTER_DOSE_MS && !ph_prediction_valid_) {
+                    auto r = ph_predictor_.update(ph_reading_t_.data(), ph_readings_.data(), ph_readings_.size(),
+                                                  ph_tau1_s_, ph_tau2_s_);
+                    if (r.valid) {
+                        ph_prediction_valid_ = true;
+                        ph_prediction_ = r.fit.end > r.last ? r.fit.end : r.last;
+                        ESP_LOGI(TAG, "pH end predicted %u s after the dose: %.2f (now %.2f; %.2f - %.2f e^(-t/%.1f min) - "
+                                 "%.2f e^(-t/%.1f min), rms %.3f)",
+                                 (unsigned)(since_dose / 1000), ph_prediction_, r.last, r.fit.end, r.fit.a,
+                                 ph_tau1_s_ / 60.0f, r.fit.b, ph_tau2_s_ / 60.0f, r.fit.rms);
+                    } else if (since_dose - ph_prediction_logged_ms_ >= 60000 || ph_prediction_logged_ms_ > since_dose) {
+                        ph_prediction_logged_ms_ = since_dose;
+                        if (r.fit.ok) {
+                            ESP_LOGI(TAG, "pH %u s after the dose: now %.2f, end so far %.2f (rms %.3f) - not stable yet",
+                                     (unsigned)(since_dose / 1000), r.last, r.fit.end, r.fit.rms);
+                        } else {
+                            ESP_LOGI(TAG, "pH %u s after the dose: now %.2f, too little rise after the plume yet",
+                                     (unsigned)(since_dose / 1000), r.last);
+                        }
+                    }
+                }
+            }
 
             // PH_CRITICAL is judged on the measured value at the end (a plume of acid passing the
             // probe right after a dose must not raise it)
@@ -186,25 +214,13 @@ void PlantOSController::handlePhMeasuring() {
         return;
     }
 
-    // After a dose in this cycle: keep measuring until the pH has settled
+    // After a dose in this cycle: wait for a trustworthy prediction of the end value (ph_settle.h)
     const bool after_dose = ph_attempt_count_ > 0;
-    if (after_dose && !ph_readings_.empty()) {
-        const float drift = dosing_math::driftPerMin(ph_readings_, PH_STABLE_WINDOW, 5.0f);
-        if (drift < 0.0f || drift > PH_STABLE_DRIFT_PH_MIN) {
-            if (elapsed < PH_STABLE_MAX_MS) {
-                if (state_counter_ % 12 == 0 && state_counter_ != ph_stable_logged_counter_) {  // once a minute
-                    ph_stable_logged_counter_ = state_counter_;
-                    ESP_LOGI(TAG, "pH not settled yet after %u s (drift %.3f pH/min, now %.2f) - measuring on",
-                             (unsigned)(elapsed / 1000), drift, ph_readings_.back());
-                }
-                return;
-            }
-            ESP_LOGW(TAG, "pH not settled after %u min (drift %.3f pH/min) - using the last 30 s, no K learning",
-                     (unsigned)(PH_STABLE_MAX_MS / 60000), drift);
-            ph_cycle_unstable_ = true;
-        } else {
-            ESP_LOGI(TAG, "pH settled after %u s (drift %.3f pH/min)", (unsigned)(elapsed / 1000), drift);
-        }
+    if (after_dose && !ph_prediction_valid_) {
+        if (esphome::millis() - ph_dose_end_ms_ < PH_STABLE_MAX_MS) return;
+        ESP_LOGW(TAG, "pH end not predictable %u min after the dose - using the last 30 s",
+                 (unsigned)(PH_STABLE_MAX_MS / 60000));
+        ph_cycle_unstable_ = true;
     }
 
     // Measurement period complete - calculate robust average
@@ -228,7 +244,10 @@ void PlantOSController::handlePhMeasuring() {
         return;
     }
 
-    if (after_dose) {
+    if (after_dose && ph_prediction_valid_) {
+        ph_current_ = ph_prediction_;
+        ESP_LOGI(TAG, "pH measured: %.2f (predicted end value, now %.2f)", ph_current_, ph_readings_.back());
+    } else if (after_dose) {
         ph_current_ = dosing_math::robustAverageLast(ph_readings_, PH_STABLE_WINDOW);
         ESP_LOGI(TAG, "pH measured: %.2f (trimmed mean of the last %u of %u readings)", ph_current_,
                  (unsigned)std::min(ph_readings_.size(), PH_STABLE_WINDOW), (unsigned)ph_readings_.size());
@@ -269,8 +288,7 @@ void PlantOSController::handlePhCalculating() {
     if (ph_current_ >= target_min && ph_current_ <= target_max) {
         ESP_LOGI(TAG, "pH in target range");
 
-        // Update K-factor if acid was actually dosed in this cycle
-        learnPhKFromCycle(PH_K_EMA_ALPHA);
+        // K is learned from the full settle curve, 60 min after the last dose (updatePhSettleWatch)
 
         // Resolve any active pH-related alerts
         alerts().resolve("PH_TOO_LOW");
@@ -306,8 +324,7 @@ void PlantOSController::handlePhCalculating() {
                      "pH %.2f -> %.2f after %.1f mL acid (%.1f L), %.2f below target %.2f; K %.2f too high, seen %.2f",
                      ph_cycle_start_ph_, ph_current_, ph_cycle_total_ml_, tank_L, target_min - ph_current_,
                      target_min, ph_K_, k_seen);
-            ESP_LOGW(TAG, "Overdose: %s", msg);
-            learnPhKFromCycle(PH_K_OVERSHOOT_ALPHA);
+            ESP_LOGW(TAG, "Overdose: %s (K is learned from the settle curve in 60 min)", msg);
             alerts().raise("PH_OVERDOSE", msg);
         }
         char reason_buf[80];
@@ -341,8 +358,8 @@ void PlantOSController::handlePhCalculating() {
     // Check max attempts to prevent infinite loops
     if (ph_attempt_count_ >= MAX_PH_ATTEMPTS) {
         ESP_LOGE(TAG, "Max pH correction attempts reached (%d) - aborting", MAX_PH_ATTEMPTS);
-        // The acid that went in still tells how strong it is (K was too low): learn from it
-        learnPhKFromCycle(PH_K_EMA_ALPHA);
+        // The acid that went in still tells how strong it is (K too low): the settle watch of the
+        // last dose learns from it
         char msg[96];
         snprintf(msg, sizeof(msg), "pH %.2f still above %.2f after %u attempts, %.1f mL acid", ph_current_,
                  target_max, (unsigned)MAX_PH_ATTEMPTS, ph_cycle_total_ml_);
@@ -441,6 +458,8 @@ void PlantOSController::handlePhInjecting() {
         // Accumulate total mL dosed in this correction cycle
         ph_cycle_total_ml_ += ph_dose_ml_;
         ESP_LOGI(TAG, "Acid dosed: %.2f mL (cycle total %.2f mL)", ph_dose_ml_, ph_cycle_total_ml_);
+        ph_dose_end_ms_ = esphome::millis();
+        startPhSettleWatch();
 
         transitionTo(ControllerState::PH_MIXING);
     }
@@ -459,8 +478,8 @@ void PlantOSController::handlePhMixing() {
         // Calculate mixing duration based on tank volume (linear: 1.7L→30s, 70L→600s)
         ph_mixing_duration_ms_ = calculatePhMixingDuration();
 
-        ESP_LOGI(TAG, "pH mixing %u s%s", (unsigned)(ph_mixing_duration_ms_ / 1000),
-                 profile_.has(preset_model::FN_AIR_PUMP) ? "" : " (no air pump: settle by time)");
+        ESP_LOGI(TAG, "pH mixing %u s, then measuring until the end value can be predicted",
+                 (unsigned)(ph_mixing_duration_ms_ / 1000));
 
         // No air pump commands here - Shelly pattern handles the full injection+mixing duration
     }
@@ -823,8 +842,9 @@ uint32_t PlantOSController::calculatePhMixingDuration() const {
     uint32_t duration_ms_int = static_cast<uint32_t>(duration_ms);
     ESP_LOGD(TAG, "pH mixing %.1f s for %.1f L", duration_ms / 1000.0f, volume_L);
 
-    // Preset without air pump: settle by time only, longer (applyNoAirSettle, presets.cpp)
-    return applyNoAirSettle(duration_ms_int);
+    // No longer x no_air_settle_factor_ in a preset without a PlantOS air pump: PH_MEASURING waits
+    // for the predicted end value anyway (Mutter has its own air pump running all the time).
+    return duration_ms_int;
 }
 
 float PlantOSController::calculateAcidDoseML(float current_ph) {
@@ -873,7 +893,141 @@ void PlantOSController::loadPhKForActivePreset() {
         ph_K_ = k;
     }
     ESP_LOGI(TAG, "pH K %.4f (preset %s%s)", ph_K_, profile_.active_name(), k < 0.0f ? ", default" : "");
+
+    // Settle time constants of this preset (ph_settle.h)
+    const float t1 = psm_->loadFloat(phTauKey(1), -1.0f);
+    const float t2 = psm_->loadFloat(phTauKey(2), -1.0f);
+    ph_tau1_s_ = (t1 >= ph_settle::TAU1_MIN_S && t1 <= ph_settle::TAU1_MAX_S) ? t1 : ph_settle::DEFAULT_TAU1_S;
+    ph_tau2_s_ = (t2 >= ph_settle::TAU2_MIN_S && t2 <= ph_settle::TAU2_MAX_S) ? t2 : ph_settle::DEFAULT_TAU2_S;
+    ESP_LOGI(TAG, "pH settle tau %.1f / %.1f min (preset %s%s)", ph_tau1_s_ / 60.0f, ph_tau2_s_ / 60.0f,
+             profile_.active_name(), t1 < 0.0f ? ", default" : "");
     if (ph_k_update_callback_) ph_k_update_callback_(ph_K_);  // slider shows the K in use
+}
+
+const char *PlantOSController::phTauKey(int which) const {
+    static const char *const KEYS1[preset_model::PRESET_COUNT] = {"PhTa0", "PhTa1", "PhTa"};
+    static const char *const KEYS2[preset_model::PRESET_COUNT] = {"PhTb0", "PhTb1", "PhTb"};
+    return (which == 1 ? KEYS1 : KEYS2)[profile_.active()];
+}
+
+// ============================================================================
+// pH settle watch: 60 min of pH after the last dose -> tau1/tau2 and K (ph_settle.h)
+// ============================================================================
+
+void PlantOSController::startPhSettleWatch() {
+    if (settle_.active) ESP_LOGI(TAG, "pH settle watch: restarted by a further dose");
+    settle_.active = true;
+    settle_.fitting = false;
+    settle_.start_ms = esphome::millis();
+    settle_.last_sample_ms = settle_.start_ms - PH_SETTLE_SAMPLE_MS;  // first sample right away
+    settle_.on_counts = tankActuatorOnCounts();
+    settle_.preset = profile_.active();
+    settle_.start_ph = ph_cycle_start_ph_;
+    settle_.total_ml = ph_cycle_total_ml_;
+    settle_.n = 0;
+    settle_.i0 = 0;
+}
+
+void PlantOSController::abortPhSettleWatch(const char *why) {
+    if (!settle_.active) return;
+    settle_.active = false;
+    settle_.fitting = false;
+    ESP_LOGI(TAG, "pH settle watch aborted after %u min: %s (no K / tau learning)",
+             (unsigned)((esphome::millis() - settle_.start_ms) / 60000), why);
+}
+
+void PlantOSController::updatePhSettleWatch() {
+    if (!settle_.active) return;
+    if (settle_.fitting) {
+        if (settle_.fit.step(1)) finishPhSettleWatch();  // one grid point per loop (no FPU: a few ms)
+        return;
+    }
+    // A further dose of the same cycle restarts the watch when it ends
+    if (current_state_ == ControllerState::PH_INJECTING) return;
+    if (profile_.active() != settle_.preset) return abortPhSettleWatch("preset switched");
+    switch (current_state_) {
+        case ControllerState::PH_CALIBRATING:
+        case ControllerState::EC_CALIBRATING: return abortPhSettleWatch("calibration");
+        case ControllerState::PAUSE: return abortPhSettleWatch("PAUSE");
+        case ControllerState::SHUTDOWN: return abortPhSettleWatch("SHUTDOWN");
+        case ControllerState::ERROR: return abortPhSettleWatch("ERROR");
+        default: break;
+    }
+    if (tankActuatorOnCounts() != settle_.on_counts) return abortPhSettleWatch("a pump or valve changed the tank");
+
+    const uint32_t now = esphome::millis();
+    if (now - settle_.last_sample_ms >= PH_SETTLE_SAMPLE_MS && settle_.n < PhSettleWatch::CAP) {
+        settle_.last_sample_ms = now;
+        if (hal_ && hal_->hasPhValue()) {
+            const float ph = hal_->readPH();
+            if (ph >= 3.0f && ph <= 10.0f) {
+                settle_.t[settle_.n] = (now - settle_.start_ms) / 1000.0f;
+                settle_.ph[settle_.n] = ph;
+                settle_.n++;
+            }
+        }
+    }
+    if (now - settle_.start_ms < PH_SETTLE_WATCH_MS) return;
+
+    // Fit from the plume minimum (first 15 min) on
+    size_t search = 0;
+    while (search < settle_.n && settle_.t[search] <= 900.0f) search++;
+    settle_.i0 = ph_settle::plumeMinIndex(settle_.ph, search);
+    if (settle_.n < settle_.i0 + 40) return abortPhSettleWatch("too few pH readings");
+    settle_.fit.start(settle_.t + settle_.i0, settle_.ph + settle_.i0, settle_.n - settle_.i0);
+    settle_.fitting = true;
+}
+
+void PlantOSController::finishPhSettleWatch() {
+    settle_.active = false;
+    settle_.fitting = false;
+    const ph_settle::Fit &f = settle_.fit.best();
+    const size_t n = settle_.n;
+    float last = 0.0f;
+    for (size_t k = n - 4; k < n; k++) last += settle_.ph[k] / 4.0f;
+    const float bottom = settle_.ph[settle_.i0];
+
+    // The fitted end value, if it fits and is plausible against the last readings (the pH only
+    // rises after the plume; 60 min cover >= 3 tau2 in Mutter)
+    const bool fit_ok = f.ok && f.rms <= 0.03f && f.end >= last - 0.05f && f.end <= last + 0.3f;
+    const float end = fit_ok ? f.end : last;
+    ESP_LOGI(TAG, "pH settle fit (60 min after the dose, %u readings): %.3f - %.3f e^(-t/%.1f min) - %.3f e^(-t/%.1f min), "
+             "rms %.4f%s; plume bottom %.2f, now %.2f, end %.2f",
+             (unsigned)(n - settle_.i0), f.end, f.a, settle_.fit.tau1() / 60.0f, f.b, settle_.fit.tau2() / 60.0f, f.rms,
+             fit_ok ? "" : " (not used)", bottom, last, end);
+
+    // tau1/tau2: only from a clear two-phase rise
+    if (fit_ok && end - bottom >= 0.1f && f.a >= 0.0f && f.b >= 0.03f) {
+        const float old1 = ph_tau1_s_, old2 = ph_tau2_s_;
+        ph_tau1_s_ = ph_settle::tauUpdate(ph_tau1_s_, settle_.fit.tau1(), ph_settle::TAU_EMA_ALPHA,
+                                          ph_settle::TAU1_MIN_S, ph_settle::TAU1_MAX_S);
+        ph_tau2_s_ = ph_settle::tauUpdate(ph_tau2_s_, settle_.fit.tau2(), ph_settle::TAU_EMA_ALPHA,
+                                          ph_settle::TAU2_MIN_S, ph_settle::TAU2_MAX_S);
+        if (psm_) {
+            psm_->saveFloat(phTauKey(1), ph_tau1_s_);
+            psm_->saveFloat(phTauKey(2), ph_tau2_s_);
+        }
+        ESP_LOGI(TAG, "pH settle tau update: %.1f -> %.1f min, %.1f -> %.1f min (preset %s)", old1 / 60.0f,
+                 ph_tau1_s_ / 60.0f, old2 / 60.0f, ph_tau2_s_ / 60.0f, profile_.active_name());
+    } else {
+        ESP_LOGI(TAG, "pH settle tau kept (%.1f / %.1f min): no clear two-phase rise", ph_tau1_s_ / 60.0f,
+                 ph_tau2_s_ / 60.0f);
+    }
+
+    // K from the end value; overshoot below the target range weighs more
+    float target_min, target_max;
+    phTargetRange(target_min, target_max);
+    const bool below = end < target_min;
+    updatePhKFactor(settle_.start_ph, end, settle_.total_ml, below ? PH_K_OVERSHOOT_ALPHA : PH_K_EMA_ALPHA);
+    if (below) {
+        char msg[128];
+        snprintf(msg, sizeof(msg), "pH %.2f -> %.2f after %.1f mL acid (settled after 60 min), %.2f below target %.2f",
+                 settle_.start_ph, end, settle_.total_ml, target_min - end, target_min);
+        alerts().raise("PH_OVERDOSE", msg);
+    } else {
+        alerts().resolve("PH_OVERDOSE");
+        alerts().resolve("PH_TOO_LOW");
+    }
 }
 
 void PlantOSController::phTargetRange(float &target_min, float &target_max) const {
@@ -883,12 +1037,6 @@ void PlantOSController::phTargetRange(float &target_min, float &target_max) cons
         auto schedule = calendar_manager_->get_schedule(calendar_manager_->get_current_day());
         target_min = schedule.target_ph_min;
         target_max = schedule.target_ph_max;
-    }
-}
-
-void PlantOSController::learnPhKFromCycle(float alpha) {
-    if (ph_attempt_count_ > 0 && ph_cycle_total_ml_ > 0.1f) {
-        updatePhKFactor(ph_cycle_start_ph_, ph_current_, ph_cycle_total_ml_, alpha);
     }
 }
 
@@ -911,10 +1059,6 @@ void PlantOSController::updatePhKFactor(float ph_before, float ph_after, float m
     }
     if (ph_cycle_aborted_) {
         ESP_LOGD(TAG, "K-factor update skipped: cycle was aborted");
-        return;
-    }
-    if (ph_cycle_unstable_) {
-        ESP_LOGI(TAG, "K-factor update skipped: the pH did not settle after the dose");
         return;
     }
 

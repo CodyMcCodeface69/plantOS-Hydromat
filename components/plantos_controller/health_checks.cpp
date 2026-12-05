@@ -210,13 +210,7 @@ void PlantOSController::checkPhAlertsFromLiveValue(float ph) {
     }
 }
 
-void PlantOSController::updateAcidLeakCheck() {
-    const uint32_t now = esphome::millis();
-    if (now - acid_leak_last_tick_ms_ < ACID_LEAK_TICK_MS) return;
-    acid_leak_last_tick_ms_ = now;
-
-    // Anything that changed the tank since the last tick starts the trend over: every accepted ON
-    // of a pump or valve that moves acid, nutrients or water (also 2 s doses and manual tests).
+uint32_t PlantOSController::tankActuatorOnCounts() const {
     uint32_t on_counts = 0;
     if (safety_gate_) {
         for (const char *id : {ACID_PUMP, NUTRIENT_PUMP_A, NUTRIENT_PUMP_B, NUTRIENT_PUMP_C, WATER_VALVE,
@@ -224,6 +218,17 @@ void PlantOSController::updateAcidLeakCheck() {
             on_counts += safety_gate_->getOnCount(id);
         }
     }
+    return on_counts;
+}
+
+void PlantOSController::updateAcidLeakCheck() {
+    const uint32_t now = esphome::millis();
+    if (now - acid_leak_last_tick_ms_ < ACID_LEAK_TICK_MS) return;
+    acid_leak_last_tick_ms_ = now;
+
+    // Anything that changed the tank since the last tick starts the trend over: every accepted ON
+    // of a pump or valve that moves acid, nutrients or water (also 2 s doses and manual tests).
+    const uint32_t on_counts = tankActuatorOnCounts();
     if (on_counts != acid_leak_on_counts_) {
         acid_leak_on_counts_ = on_counts;
         acid_leak_window_.reset();

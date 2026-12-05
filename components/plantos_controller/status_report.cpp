@@ -141,6 +141,8 @@ void PlantOSController::printStatusReport() {
     // Learned factors
     ESP_LOGI(TAG, "K: pH %.4f | EC feed %.6f | EC calibration %.3f", ph_K_, ec_K_feed_,
              hal_->getECCalibrationFactor());
+    ESP_LOGI(TAG, "pH settle tau %.1f / %.1f min%s", ph_tau1_s_ / 60.0f, ph_tau2_s_ / 60.0f,
+             settle_.active ? (settle_.fitting ? " | fitting the last dose" : " | recording the last dose") : "");
 
     // PSM event, last refusal
     if (psm_ && psm_->hasEvent()) {

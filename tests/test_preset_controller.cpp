@@ -242,21 +242,18 @@ TEST(preset_auto, feed_and_reservoir_markers_are_per_preset) {
 // Air pump and grow light
 // ---------------------------------------------------------------------------
 
-TEST(preset_air, mixing_settles_longer_without_air_pump) {
+TEST(preset_ph_settle, taus_are_per_preset) {
   ControllerFixture f;
-  f.hal.tank_volume_delta = 27.4f;
-  CHECK_NEAR(f.ctrl.calculatePhMixingDuration(), 244442, 2);  // Haupt: as today
-  set_mask(f, FN_ALL & ~FN_AIR_PUMP);
-  f.hal.tank_volume_delta = 27.4f;  // set_mask pushed the preset volume (also 27.4)
-  CHECK_NEAR(f.ctrl.calculatePhMixingDuration(), 488884, 4);  // x2
-  f.hal.tank_volume_delta = 70.0f;
-  CHECK_NEAR(f.ctrl.calculatePhMixingDuration(), 1199798, 4);  // 599899 x2, just below the cap
-  f.hal.tank_volume_delta = 500.0f;
-  CHECK_EQ(f.ctrl.calculatePhMixingDuration(), 1200000u);  // 600 s x2 = 20 min cap
-  f.ctrl.setNoAirPumpSettleFactor(3.0f);
-  CHECK_EQ(f.ctrl.calculatePhMixingDuration(), 1200000u);  // capped
-  f.hal.tank_volume_delta = 1.0f;
-  CHECK_EQ(f.ctrl.calculatePhMixingDuration(), 90000u);  // 30 s minimum x3
+  f.psm.saveFloat("PhTa1", 200.0f);
+  f.psm.saveFloat("PhTb1", 1500.0f);
+  f.ctrl.setup();
+  CHECK_EQ(f.ctrl.ph_tau2_s_, plantos_controller::ph_settle::DEFAULT_TAU2_S);  // Haupt: nothing stored
+  f.force_state(ControllerState::IDLE);
+  CHECK(f.ctrl.requestPreset(MUTTER));
+  CHECK_EQ(f.ctrl.ph_tau1_s_, 200.0f);
+  CHECK_EQ(f.ctrl.ph_tau2_s_, 1500.0f);
+  CHECK(f.ctrl.requestPreset(HAUPT));
+  CHECK_EQ(f.ctrl.ph_tau1_s_, plantos_controller::ph_settle::DEFAULT_TAU1_S);
 }
 
 TEST(preset_air, ec_mixing_waits_factor_times_longer) {

@@ -124,7 +124,8 @@ struct FakeHAL : public plantos_hal::HAL {
     return point != ph_calib_fail_point;
   }
   bool isPhSensorReady() const override { return ph_sensor_ready; }
-  void setPhVerbose(bool) override {}
+  bool ph_verbose = false;
+  void setPhVerbose(bool v) override { ph_verbose = v; }
   void queryPhCalibrationStatus() override {}
   bool takeSinglePhReading(float &value) override {
     single_readings++;

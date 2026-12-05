@@ -215,7 +215,9 @@ The PlantOS Controller implements a unified Finite State Machine (FSM) with 16 s
      │                      │
      │  STEP 1/3:           │
      │  Mid-point (pH 7.00) │
-     │  - Prompt user (10s) │
+     │  - Prompt: wait for  │
+     │    "pH Calibration:  │
+     │    Next" (30 min max)│
      │  - 5 batches × 20    │
      │    readings (1/sec)  │
      │  - back to back (the │
@@ -223,6 +225,10 @@ The PlantOS Controller implements a unified Finite State Machine (FSM) with 16 s
      │    batches never ran)│
      │  - Verify stability  │
      │    (±0.1 pH)         │
+     │  - Stable mean > 1.0 │
+     │    off the buffer:   │
+     │    no calib, prompt  │
+     │    again             │
      │  - Send calib cmd    │
      │                      │
      │  STEP 2/3:           │
@@ -238,7 +244,15 @@ The PlantOS Controller implements a unified Finite State Machine (FSM) with 16 s
               │
               ├──[Calibration failure]───────────▶ERROR
               │
+              ├──["Cancel" / 30 min without "Next"]──▶IDLE
+              │
               └──[All 3 points complete]─────────▶IDLE
+
+  Web UI: text "pH Calibration" (phCalibrationText) shows the buffer to use, the progress or the last
+  result; buttons "pH Calibration: Next" / "pH Calibration: Cancel". Leaving PH_CALIBRATING by any path
+  (also SHUTDOWN/PAUSE/ERROR) runs onLeavePhCalibration(): EZO verbose logging off, an unfinished run is
+  reported with the number of points already saved (a partial EZO calibration: run it again). The
+  calibration no longer turns verbose UART logging on.
 
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │                                         FEEDING SEQUENCE                                                             │

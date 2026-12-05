@@ -34,6 +34,59 @@ void PlantOSController::set_ph_k_factor(float k) {
 }
 
 // ============================================================================
+// pH calibration (web UI)
+// ============================================================================
+
+void PlantOSController::confirmPhCalibrationStep() {
+    int offset = static_cast<int>(calib_step_) - static_cast<int>(CalibrationStep::MID_PROMPT);
+    if (current_state_ != ControllerState::PH_CALIBRATING || offset < 0 || offset >= 12 || offset % 4 != 0) {
+        ESP_LOGW(TAG, "pH Calibration: Next ignored (no buffer prompt open)");
+        return;
+    }
+    calib_confirmed_ = true;
+}
+
+void PlantOSController::cancelPhCalibration() {
+    if (current_state_ != ControllerState::PH_CALIBRATING) {
+        ESP_LOGW(TAG, "pH Calibration: Cancel ignored (not calibrating)");
+        return;
+    }
+    onLeavePhCalibration("cancelled by operator");
+    if (psm_) psm_->clearEvent();
+    transitionTo(ControllerState::IDLE);
+}
+
+std::string PlantOSController::phCalibrationText() const {
+    static const float BUFFERS[3] = {7.00f, 4.00f, 10.01f};
+    int offset = static_cast<int>(calib_step_) - static_cast<int>(CalibrationStep::MID_PROMPT);
+    if (current_state_ != ControllerState::PH_CALIBRATING || offset < 0 || offset >= 12) {
+        return calib_result_.empty() ? std::string("Not running. Start with 'Start pH Calibration'") : calib_result_;
+    }
+    const int point = offset / 4;
+    const float ph = BUFFERS[point];
+    char buf[200];
+    switch (offset % 4) {
+        case 0:
+            snprintf(buf, sizeof(buf), "Step %d/3: %s%srinse the probe, put it into pH %.2f buffer, then press 'pH Calibration: Next'",
+                     point + 1, calib_note_.c_str(), calib_note_.empty() ? "" : ". ", ph);
+            break;
+        case 1:
+            if (calib_readings_in_batch_ == 0 && calib_current_batch_ == 0) {
+                snprintf(buf, sizeof(buf), "Step %d/3 pH %.2f: measuring - keep the probe still", point + 1, ph);
+            } else {
+                snprintf(buf, sizeof(buf), "Step %d/3 pH %.2f: measuring until stable, batch %u/%u, reads %.2f - keep the probe still",
+                         point + 1, ph, (unsigned)(calib_current_batch_ + 1), (unsigned)CALIB_TOTAL_BATCHES,
+                         calib_last_reading_);
+            }
+            break;
+        default:
+            snprintf(buf, sizeof(buf), "Step %d/3 pH %.2f: stable at %.2f, saving", point + 1, ph, calib_stable_mean_);
+            break;
+    }
+    return buf;
+}
+
+// ============================================================================
 // Manual actuator commands and timed tests
 // ============================================================================
 

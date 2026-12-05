@@ -10,6 +10,7 @@
 #include "esphome/components/alert_service/alert_service.h"
 #include <algorithm>
 #include <cmath>
+#include <ctime>
 
 namespace plantos_controller {
 
@@ -467,6 +468,9 @@ void PlantOSController::handlePhMixing() {
 // ============================================================================
 // 3 points, each PROMPT -> STABILIZING -> CALIBRATE -> COMPLETE (see CalibrationStep, 4 enum
 // values per point in the order mid, low, high), then CalibrationStep::COMPLETE.
+// PROMPT waits for the operator ("pH Calibration: Next", 30 min timeout); the web UI text
+// "pH Calibration" (phCalibrationText) says which buffer. CALIBRATE refuses a stable reading more
+// than CALIB_MAX_DEVIATION off the buffer (wrong buffer, probe still in the tank) and prompts again.
 
 namespace {
 struct CalibPoint {
@@ -484,9 +488,9 @@ enum CalibPhase { CALIB_PROMPT = 0, CALIB_STABILIZING = 1, CALIB_CALIBRATE = 2, 
 }  // namespace
 
 void PlantOSController::logPhCalibrationPrompt(int point) {
-    ESP_LOGW(TAG, "pH calibration %d/3: %sput the probe into pH %.2f buffer (stability check starts in %u s)",
-             point + 1, point > 0 ? "rinse the probe, " : "", CALIB_POINTS[point].ph,
-             (unsigned)(CALIB_PROMPT_DURATION / 1000));
+    calib_confirmed_ = false;
+    ESP_LOGW(TAG, "pH calibration %d/3: %srinse the probe, put it into pH %.2f buffer, then press 'pH Calibration: Next'",
+             point + 1, calib_note_.empty() ? "" : (calib_note_ + ". ").c_str(), CALIB_POINTS[point].ph);
 }
 
 void PlantOSController::advancePhCalibrationStep(uint32_t now) {
@@ -545,10 +549,19 @@ void PlantOSController::handlePhCalibrating() {
 
     switch (offset % 4) {
         case CALIB_PROMPT:
-            if (elapsed >= CALIB_PROMPT_DURATION) {
+            if (calib_confirmed_) {
+                calib_confirmed_ = false;
+                calib_note_.clear();
+                ESP_LOGI(TAG, "pH calibration %d/3: probe in pH %.2f, measuring until stable", offset / 4 + 1, point.ph);
                 sendTemperatureCompensation();  // before the calibration readings
                 resetCalibrationBatch();
                 advancePhCalibrationStep(now);
+            } else if (elapsed >= CALIB_CONFIRM_TIMEOUT_MS) {
+                ESP_LOGW(TAG, "pH calibration: no 'Next' within %u min - cancelled",
+                         (unsigned)(CALIB_CONFIRM_TIMEOUT_MS / 60000));
+                onLeavePhCalibration("no 'Next' within 30 min");
+                if (psm_) psm_->clearEvent();
+                transitionTo(ControllerState::IDLE);
             }
             break;
 
@@ -559,6 +572,19 @@ void PlantOSController::handlePhCalibrating() {
             break;
 
         case CALIB_CALIBRATE:
+            if (std::fabs(calib_stable_mean_ - point.ph) > CALIB_MAX_DEVIATION) {
+                // Never calibrate a wrong liquid as this buffer: ask again
+                char note[96];
+                snprintf(note, sizeof(note), "Probe read %.2f, expected %.2f - wrong buffer or still in the tank?",
+                         calib_stable_mean_, point.ph);
+                calib_note_ = note;
+                ESP_LOGW(TAG, "pH calibration %s point: %s Not calibrated", point.name, note);
+                calib_step_ = static_cast<CalibrationStep>(static_cast<int>(CalibrationStep::MID_PROMPT) +
+                                                           (offset / 4) * 4 + CALIB_PROMPT);
+                calib_step_start_time_ = now;
+                logPhCalibrationPrompt(offset / 4);
+                break;
+            }
             if (!hal_->startPhCalibration(point.ph, point.index)) {
                 ESP_LOGE(TAG, "pH calibration %s point (pH %.2f): command FAILED", point.name, point.ph);
                 char reason[48];
@@ -572,7 +598,9 @@ void PlantOSController::handlePhCalibrating() {
                 transitionTo(ControllerState::ERROR);
                 return;
             }
-            ESP_LOGI(TAG, "pH calibration %s point (pH %.2f) sent", point.name, point.ph);
+            ESP_LOGI(TAG, "pH calibration %s point (pH %.2f) saved on the EZO (probe read %.2f)", point.name,
+                     point.ph, calib_stable_mean_);
+            calib_points_done_++;
             advancePhCalibrationStep(now);
             break;
 
@@ -595,6 +623,7 @@ bool PlantOSController::stepPhCalibrationBatch(const char *point_name, uint32_t 
                 calib_batch_sum_ += ph_value;
                 calib_readings_in_batch_++;
                 calib_last_reading_time_ = now;
+                calib_last_reading_ = ph_value;
                 ESP_LOGD(TAG, "pH calib %s: batch %u reading %u: %.2f", point_name, (unsigned)(calib_current_batch_ + 1),
                          (unsigned)calib_readings_in_batch_, ph_value);
             } else {
@@ -613,6 +642,9 @@ bool PlantOSController::stepPhCalibrationBatch(const char *point_name, uint32_t 
 
     if (calib_current_batch_ >= CALIB_TOTAL_BATCHES) {
         if (checkCalibrationStability()) {
+            calib_stable_mean_ = (calib_batch_averages_[calib_current_batch_ - 1] +
+                                  calib_batch_averages_[calib_current_batch_ - 2] +
+                                  calib_batch_averages_[calib_current_batch_ - 3]) / 3.0f;
             return true;
         }
         ESP_LOGW(TAG, "pH calib %s: not stable - restarting the stability check", point_name);
@@ -626,6 +658,19 @@ bool PlantOSController::stepPhCalibrationBatch(const char *point_name, uint32_t 
 
 void PlantOSController::finishPhCalibration() {
     ESP_LOGI(TAG, "3-point pH calibration complete - rinse the probe and put it back into the tank");
+    {
+        char buf[96];
+        if (hal_ && hal_->hasTime()) {
+            time_t t = static_cast<time_t>(hal_->getCurrentTimestamp());
+            struct tm tm_buf;
+            localtime_r(&t, &tm_buf);
+            snprintf(buf, sizeof(buf), "Done %02d.%02d. %02d:%02d: 3 points saved. Rinse the probe, put it back into the tank",
+                     tm_buf.tm_mday, tm_buf.tm_mon + 1, tm_buf.tm_hour, tm_buf.tm_min);
+        } else {
+            snprintf(buf, sizeof(buf), "Done: 3 points saved. Rinse the probe, put it back into the tank");
+        }
+        calib_result_ = buf;
+    }
 
     // Disable verbose mode - calibration complete
     hal_->setPhVerbose(false);
@@ -652,6 +697,28 @@ void PlantOSController::finishPhCalibration() {
 
     calib_step_ = CalibrationStep::IDLE;
     transitionTo(ControllerState::IDLE);
+}
+
+void PlantOSController::onLeavePhCalibration(const char *reason) {
+    if (hal_) hal_->setPhVerbose(false);
+    if (calib_step_ == CalibrationStep::IDLE || calib_step_ == CalibrationStep::COMPLETE) {
+        calib_step_ = CalibrationStep::IDLE;
+        return;
+    }
+    int offset = static_cast<int>(calib_step_) - static_cast<int>(CalibrationStep::MID_PROMPT);
+    char buf[160];
+    if (calib_points_done_ == 0) {
+        snprintf(buf, sizeof(buf), "Cancelled at step %d/3 (%s). Nothing changed on the probe", offset / 4 + 1, reason);
+    } else {
+        // EZO: a mid calibration clears low/high, so a partial run leaves a 1- or 2-point calibration
+        snprintf(buf, sizeof(buf), "Cancelled at step %d/3 (%s). %u of 3 points saved: run the full calibration again",
+                 offset / 4 + 1, reason, (unsigned)calib_points_done_);
+    }
+    calib_result_ = buf;
+    ESP_LOGW(TAG, "pH calibration: %s", buf);
+    calib_step_ = CalibrationStep::IDLE;
+    calib_confirmed_ = false;
+    calib_note_.clear();
 }
 
 void PlantOSController::resetCalibrationBatch() {

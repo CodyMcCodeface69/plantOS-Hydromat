@@ -217,9 +217,15 @@ public:
     /**
      * Start 3-point pH calibration sequence
      * Transitions to PH_CALIBRATING state
-     * Calibration points: 4.00 (low), 7.00 (mid), 10.01 (high)
+     * Calibration points: 7.00 (mid), 4.00 (low), 10.01 (high); the operator confirms each buffer
      */
     void startPhCalibration();
+    /// Web UI "pH Calibration: Next": the probe is in the buffer the "pH Calibration" text asks for
+    void confirmPhCalibrationStep();
+    /// Web UI "pH Calibration: Cancel": stop the calibration, back to IDLE
+    void cancelPhCalibration();
+    /// Web UI text "pH Calibration": what to do now, progress, or the last result (operator_api.cpp)
+    std::string phCalibrationText() const;
 
     /**
      * Start feeding sequence
@@ -816,7 +822,14 @@ private:
 
     CalibrationStep calib_step_{CalibrationStep::IDLE};
     uint32_t calib_step_start_time_{0};          // Time when calibration step started
-    static constexpr uint32_t CALIB_PROMPT_DURATION = 10000;  // 10 seconds to show prompt
+    bool calib_confirmed_{false};                // operator pressed "Next" for the current prompt
+    float calib_last_reading_{0.0f};             // latest calibration reading (progress text)
+    float calib_stable_mean_{0.0f};              // mean of the last 3 batches once stable
+    uint8_t calib_points_done_{0};               // calibration commands accepted in this run
+    std::string calib_note_;                     // shown with the next prompt (e.g. wrong buffer)
+    std::string calib_result_;                   // last run's outcome, shown when not calibrating
+    static constexpr uint32_t CALIB_CONFIRM_TIMEOUT_MS = 1800000;  // 30 min without "Next" -> abort
+    static constexpr float CALIB_MAX_DEVIATION = 1.0f;  // stable reading this far off the buffer: refuse
 
     // ========================================================================
     // EC Calibration State - Single-point with standard 1413 uS/cm solution
@@ -919,6 +932,8 @@ private:
     void advancePhCalibrationStep(uint32_t now);
     void logPhCalibrationPrompt(int point);
     void finishPhCalibration();
+    /// Leaving PH_CALIBRATING by any path (transitionTo): verbose off, note an unfinished run
+    void onLeavePhCalibration(const char *reason);
 
     /**
      * Send current water temperature compensation to pH sensor

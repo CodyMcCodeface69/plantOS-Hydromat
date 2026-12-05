@@ -776,13 +776,14 @@ void PlantOSController::startPhCorrection() {
 void PlantOSController::startPhCalibration() {
     if (!startAllowed(Operation::PH_CALIBRATION, "pH calibration")) return;
 
-    ESP_LOGI(TAG, "Starting 3-point pH calibration: 7.00 -> 4.00 -> 10.01, follow the prompts");
+    ESP_LOGI(TAG, "Starting 3-point pH calibration: 7.00 -> 4.00 -> 10.01, follow the 'pH Calibration' text");
 
-    // Verbose UART logging of the pH sensor during calibration
-    hal_->setPhVerbose(true);
-
+    // No verbose UART logging: it buried the prompts (2026-12-05). The text sensor shows progress.
     calib_step_ = CalibrationStep::MID_PROMPT;
     calib_step_start_time_ = esphome::millis();
+    calib_points_done_ = 0;
+    calib_note_.clear();
+    calib_result_.clear();
     logPhCalibrationPrompt(0);
 
     if (psm_) {
@@ -987,6 +988,12 @@ std::string PlantOSController::getStateAsString() const {
 void PlantOSController::transitionTo(ControllerState newState) {
     if (newState == current_state_) {
         return; // Already in this state
+    }
+
+    if (current_state_ == ControllerState::PH_CALIBRATING) {
+        char reason[40];
+        snprintf(reason, sizeof(reason), "state %s", stateName(newState));
+        onLeavePhCalibration(reason);
     }
 
     const char* newStateName = stateName(newState);

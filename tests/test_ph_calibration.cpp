@@ -1,19 +1,40 @@
 // 3-point pH calibration (PH_CALIBRATING): drives handlePhCalibrating() through all steps.
-// Real code under test: startPhCalibration, handlePhCalibrating, resetCalibrationBatch,
-// checkCalibrationStability. Timings: 10 s prompt, 5 batches x 20 readings at 1 s with 30 s
-// between batches, stability = last 3 batch means within 0.1 pH, 1 s after each command.
+// Real code under test: startPhCalibration, handlePhCalibrating, confirmPhCalibrationStep,
+// cancelPhCalibration, phCalibrationText, resetCalibrationBatch, checkCalibrationStability.
+// Timings: each prompt waits for "Next" (the test operator presses it after 10 s, like the old fixed
+// 10 s prompt), 5 batches x 20 readings at 1 s, stability = last 3 batch means within 0.1 pH,
+// 1 s after each command.
 #include <functional>
 #include "minitest.h"
 #include "fixture.h"
 
 using plantos_controller::ControllerState;
 
+using Step = plantos_controller::PlantOSController::CalibrationStep;
+
+// Buffer the current calibration point asks for (mid, low, high).
+static float buffer_of(const ControllerFixture &f) {
+  static const float B[3] = {7.00f, 4.00f, 10.01f};
+  int offset = static_cast<int>(f.ctrl.calib_step_) - static_cast<int>(Step::MID_PROMPT);
+  return (offset >= 0 && offset < 12) ? B[offset / 4] : 7.0f;
+}
+static bool at_prompt(const ControllerFixture &f) {
+  int offset = static_cast<int>(f.ctrl.calib_step_) - static_cast<int>(Step::MID_PROMPT);
+  return offset >= 0 && offset < 12 && offset % 4 == 0;
+}
+
 // Calls the handler every 250 ms until the state leaves PH_CALIBRATING or max_ms passes.
-// `each` may change the fake sensor before every call.
+// The operator: at each prompt the probe goes into the asked buffer (hal.ph) and "Next" is
+// pressed 10 s into the prompt (confirm=false: never). `each` may change the fake sensor after that.
 static void run_calibration(ControllerFixture &f, uint32_t max_ms,
-                            const std::function<void(ControllerFixture &)> &each = nullptr) {
+                            const std::function<void(ControllerFixture &)> &each = nullptr,
+                            bool confirm = true) {
   uint32_t start = esphome::millis();
   while (f.ctrl.getCurrentState() == ControllerState::PH_CALIBRATING && esphome::millis() - start < max_ms) {
+    if (at_prompt(f)) {
+      f.hal.ph = buffer_of(f);
+      if (confirm && esphome::millis() - f.ctrl.calib_step_start_time_ >= 10000) f.ctrl.confirmPhCalibrationStep();
+    }
     if (each) each(f);
     f.ctrl.handlePhCalibrating();
     host::advance_millis(250);
@@ -70,7 +91,7 @@ TEST(ph_calibration, unstable_batches_restart_the_point) {
         first_round && g.ctrl.calib_current_batch_ == 3) {
       g.hal.ph = 7.3f;
     } else {
-      g.hal.ph = 7.0f;
+      g.hal.ph = buffer_of(g);
     }
     if (g.ctrl.calib_current_batch_ == 4) first_round = false;
   });
@@ -127,4 +148,82 @@ TEST(ph_calibration, refused_without_sensor) {
   f.hal.ph_sensor_ready = false;
   f.ctrl.startPhCalibration();
   CHECK_EQ(f.ctrl.getCurrentState(), ControllerState::IDLE);
+}
+
+TEST(ph_calibration, waits_for_next_and_shows_what_to_do) {
+  ControllerFixture f;
+  start_calibration(f);
+  CHECK(!f.hal.ph_verbose);  // no UART spam any more
+  run_calibration(f, 600000, nullptr, false);  // nobody presses Next for 10 min
+  CHECK_EQ(f.ctrl.getCurrentState(), ControllerState::PH_CALIBRATING);
+  CHECK(f.ctrl.calib_step_ == Step::MID_PROMPT);
+  CHECK_EQ(f.hal.single_readings, 0);
+  std::string text = f.ctrl.phCalibrationText();
+  CHECK(text.find("Step 1/3") != std::string::npos);
+  CHECK(text.find("pH 7.00 buffer") != std::string::npos);
+  CHECK(text.find("pH Calibration: Next") != std::string::npos);
+
+  f.ctrl.confirmPhCalibrationStep();
+  f.ctrl.handlePhCalibrating();
+  CHECK(f.ctrl.calib_step_ == Step::MID_STABILIZING);
+  f.ctrl.confirmPhCalibrationStep();  // Next while measuring: ignored
+  CHECK(!f.ctrl.calib_confirmed_);
+  host::advance_millis(1000);
+  f.ctrl.handlePhCalibrating();
+  text = f.ctrl.phCalibrationText();
+  CHECK(text.find("measuring until stable, batch 1/5, reads 7.00") != std::string::npos);
+}
+
+TEST(ph_calibration, wrong_buffer_is_not_calibrated_and_prompts_again) {
+  // 05.12.2026: the probe was still in the tank (4.82) when the mid point started measuring.
+  ControllerFixture f;
+  start_calibration(f);
+  bool fixed = false;
+  run_calibration(f, 3600000, [&](ControllerFixture &g) {
+    if (!fixed) g.hal.ph = 4.82f;  // stays in the tank for the first round
+    if (!fixed && g.ctrl.calib_step_ == Step::MID_PROMPT && !g.ctrl.calib_note_.empty()) {
+      CHECK(g.ctrl.phCalibrationText().find("Probe read 4.82, expected 7.00") != std::string::npos);
+      CHECK(g.hal.calib_commands.empty());
+      fixed = true;  // operator moves it into the pH 7 buffer and presses Next again
+    }
+  });
+  CHECK(fixed);
+  CHECK_EQ(f.ctrl.getCurrentState(), ControllerState::IDLE);
+  REQUIRE(f.hal.calib_commands.size() == 3u);
+  CHECK_NEAR(f.hal.calib_commands[0].ph, 7.00f, 1e-6);
+  CHECK(f.ctrl.phCalibrationText().find("Done") != std::string::npos);
+}
+
+TEST(ph_calibration, no_next_for_30_min_cancels) {
+  ControllerFixture f;
+  start_calibration(f);
+  run_calibration(f, 1900000, nullptr, false);
+  CHECK_EQ(f.ctrl.getCurrentState(), ControllerState::IDLE);
+  CHECK(f.hal.calib_commands.empty());
+  CHECK(f.ctrl.phCalibrationText().find("Cancelled at step 1/3 (no 'Next' within 30 min). Nothing changed") !=
+        std::string::npos);
+  CHECK(f.ctrl.calib_step_ == Step::IDLE);
+}
+
+TEST(ph_calibration, cancel_after_mid_says_points_are_partial) {
+  ControllerFixture f;
+  start_calibration(f);
+  run_calibration(f, 3600000, [&](ControllerFixture &g) {
+    if (g.ctrl.calib_step_ == Step::LOW_PROMPT) g.ctrl.cancelPhCalibration();
+  });
+  CHECK_EQ(f.ctrl.getCurrentState(), ControllerState::IDLE);
+  CHECK_EQ(f.hal.calib_commands.size(), 1u);
+  CHECK(f.ctrl.phCalibrationText().find("Cancelled at step 2/3 (cancelled by operator). 1 of 3 points saved") !=
+        std::string::npos);
+}
+
+TEST(ph_calibration, shutdown_ends_it_and_turns_verbose_off) {
+  ControllerFixture f;
+  start_calibration(f);
+  f.hal.ph_verbose = true;  // e.g. left on by the old firmware or the debug switch
+  run_calibration(f, 30000);
+  f.ctrl.transitionTo(ControllerState::SHUTDOWN);
+  CHECK(!f.hal.ph_verbose);
+  CHECK(f.ctrl.calib_step_ == Step::IDLE);
+  CHECK(f.ctrl.phCalibrationText().find("Cancelled at step 1/3 (state SHUTDOWN)") != std::string::npos);
 }

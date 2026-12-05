@@ -253,6 +253,9 @@ The PlantOS Controller implements a unified Finite State Machine (FSM) with 16 s
   (also SHUTDOWN/PAUSE/ERROR) runs onLeavePhCalibration(): EZO verbose logging off, an unfinished run is
   reported with the number of points already saved (a partial EZO calibration: run it again). The
   calibration no longer turns verbose UART logging on.
+  Each point is verified on the circuit: the EZO runs in RESPONSE,0, so a calibration command has no
+  "*OK" (that is not an error, only "*ER" is); the HAL then asks "Cal,?" and needs 1 point after mid,
+  2 after low, 3 after high, else the point counts as failed (CALIBRATION_FAILED_*, ERROR).
 
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │                                         FEEDING SEQUENCE                                                             │

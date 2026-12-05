@@ -133,6 +133,12 @@ class EZOPHUARTComponent : public PollingComponent, public uart::UARTDevice {
    */
   void query_calibration_status();
 
+  /**
+   * @brief Ask the circuit how many points are calibrated ("Cal,?" -> "?CAL,n")
+   * @return 0-3, or -1 when there was no valid answer
+   */
+  int query_calibration_points();
+
   // ============================================================================
   // Advanced Features
   // ============================================================================
@@ -295,6 +301,7 @@ class EZOPHUARTComponent : public PollingComponent, public uart::UARTDevice {
   bool sensor_ready_{false};                 ///< True if sensor initialized successfully
   uint8_t error_count_{0};                   ///< Consecutive error counter for fault detection
   bool continuous_mode_active_{false};       ///< True if continuous reading mode is enabled
+  bool calibrate_point_(const char *name, float ph_value);
   bool verbose_{false};                      ///< True if verbose UART logging is enabled
 
   // Non-blocking state machine for polling mode (prevents WDT timeouts)

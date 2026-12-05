@@ -275,89 +275,36 @@ void EZOPHUARTComponent::dump_config() {
 // Calibration Methods
 // ============================================================================
 
-bool EZOPHUARTComponent::calibrate_mid(float ph_value) {
-  char cmd[20];
-  snprintf(cmd, sizeof(cmd), "Cal,mid,%.2f", ph_value);
-
-  ESP_LOGI(TAG, "Starting mid-point calibration at pH %.2f", ph_value);
+// Calibration commands: the circuit runs in RESPONSE,0 (no "*OK"), so a calibration command has
+// no answer at all when it worked. Only an explicit error code ("*ER", ...) is a failure here;
+// whether the point was really stored is checked with query_calibration_points() ("Cal,?").
+bool EZOPHUARTComponent::calibrate_point_(const char *name, float ph_value) {
+  char cmd[24];
+  snprintf(cmd, sizeof(cmd), "Cal,%s,%.2f", name, ph_value);
+  ESP_LOGI(TAG, "Sending %s-point calibration at pH %.2f", name, ph_value);
 
   if (!this->send_command_(cmd)) {
-    ESP_LOGE(TAG, "Failed to send mid-point calibration command");
+    ESP_LOGE(TAG, "Failed to send %s-point calibration command", name);
     return false;
   }
-
   this->wait_for_response_();
 
   char response[RESPONSE_BUFFER_SIZE];
   if (this->read_response_(response, RESPONSE_BUFFER_SIZE)) {
-    if (this->check_response_code_(response)) {
-      ESP_LOGI(TAG, "Mid-point calibration successful at pH %.2f", ph_value);
-      return true;
-    } else {
-      ESP_LOGE(TAG, "Mid-point calibration failed: %s", response);
+    if (strncmp(response, "*ER", 3) == 0 || strncmp(response, "*OV", 3) == 0 || strncmp(response, "*UV", 3) == 0) {
+      ESP_LOGE(TAG, "%s-point calibration refused by the EZO: %s", name, response);
       return false;
     }
+    ESP_LOGD(TAG, "%s-point calibration answer: %s", name, response);
+  } else {
+    ESP_LOGD(TAG, "%s-point calibration: no *OK (RESPONSE,0 mode, normal)", name);
   }
-
-  ESP_LOGE(TAG, "No response from sensor during mid-point calibration");
-  return false;
+  return true;
 }
 
-bool EZOPHUARTComponent::calibrate_low(float ph_value) {
-  char cmd[20];
-  snprintf(cmd, sizeof(cmd), "Cal,low,%.2f", ph_value);
-
-  ESP_LOGI(TAG, "Starting low-point calibration at pH %.2f", ph_value);
-
-  if (!this->send_command_(cmd)) {
-    ESP_LOGE(TAG, "Failed to send low-point calibration command");
-    return false;
-  }
-
-  this->wait_for_response_();
-
-  char response[RESPONSE_BUFFER_SIZE];
-  if (this->read_response_(response, RESPONSE_BUFFER_SIZE)) {
-    if (this->check_response_code_(response)) {
-      ESP_LOGI(TAG, "Low-point calibration successful at pH %.2f", ph_value);
-      return true;
-    } else {
-      ESP_LOGE(TAG, "Low-point calibration failed: %s", response);
-      return false;
-    }
-  }
-
-  ESP_LOGE(TAG, "No response from sensor during low-point calibration");
-  return false;
-}
-
-bool EZOPHUARTComponent::calibrate_high(float ph_value) {
-  char cmd[20];
-  snprintf(cmd, sizeof(cmd), "Cal,high,%.2f", ph_value);
-
-  ESP_LOGI(TAG, "Starting high-point calibration at pH %.2f", ph_value);
-
-  if (!this->send_command_(cmd)) {
-    ESP_LOGE(TAG, "Failed to send high-point calibration command");
-    return false;
-  }
-
-  this->wait_for_response_();
-
-  char response[RESPONSE_BUFFER_SIZE];
-  if (this->read_response_(response, RESPONSE_BUFFER_SIZE)) {
-    if (this->check_response_code_(response)) {
-      ESP_LOGI(TAG, "High-point calibration successful at pH %.2f", ph_value);
-      return true;
-    } else {
-      ESP_LOGE(TAG, "High-point calibration failed: %s", response);
-      return false;
-    }
-  }
-
-  ESP_LOGE(TAG, "No response from sensor during high-point calibration");
-  return false;
-}
+bool EZOPHUARTComponent::calibrate_mid(float ph_value) { return this->calibrate_point_("mid", ph_value); }
+bool EZOPHUARTComponent::calibrate_low(float ph_value) { return this->calibrate_point_("low", ph_value); }
+bool EZOPHUARTComponent::calibrate_high(float ph_value) { return this->calibrate_point_("high", ph_value); }
 
 void EZOPHUARTComponent::calibrate_clear() {
   ESP_LOGI(TAG, "Clearing all calibration data");
@@ -379,9 +326,7 @@ void EZOPHUARTComponent::calibrate_clear() {
   }
 }
 
-void EZOPHUARTComponent::query_calibration_status() {
-  ESP_LOGI(TAG, "Querying calibration status");
-
+int EZOPHUARTComponent::query_calibration_points() {
   // Flush any stale data (e.g. pending pH reading from state machine)
   while (this->available()) {
     uint8_t b;
@@ -390,15 +335,28 @@ void EZOPHUARTComponent::query_calibration_status() {
 
   if (!this->send_command_("Cal,?")) {
     ESP_LOGE(TAG, "Failed to send calibration query command");
-    return;
+    return -1;
   }
-
   this->wait_for_response_();
 
   char response[RESPONSE_BUFFER_SIZE];
-  if (this->read_response_(response, RESPONSE_BUFFER_SIZE)) {
-    ESP_LOGI(TAG, "Calibration status: %s", response);
-    // Response format: ?Cal,n where n is 0, 1, 2, or 3 (number of calibration points)
+  if (!this->read_response_(response, RESPONSE_BUFFER_SIZE)) {
+    ESP_LOGW(TAG, "Calibration query: no answer");
+    return -1;
+  }
+  // Answer "?CAL,n" (datasheet) - accept any case
+  if (strlen(response) >= 6 && response[0] == '?' && (response[1] | 0x20) == 'c' && (response[2] | 0x20) == 'a' &&
+      (response[3] | 0x20) == 'l' && response[4] == ',' && response[5] >= '0' && response[5] <= '3') {
+    return response[5] - '0';
+  }
+  ESP_LOGW(TAG, "Calibration query: unexpected answer '%s'", response);
+  return -1;
+}
+
+void EZOPHUARTComponent::query_calibration_status() {
+  int n = this->query_calibration_points();
+  if (n >= 0) {
+    ESP_LOGI(TAG, "Calibration status: %d of 3 points calibrated%s", n, n == 3 ? "" : " - run the 3-point calibration");
   }
 }
 

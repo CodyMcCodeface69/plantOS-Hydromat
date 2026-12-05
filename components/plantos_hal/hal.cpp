@@ -599,21 +599,30 @@ bool ESPHomeHAL::startPhCalibration(float calibrationPoint, int calibrationStep)
         return false;
     }
 
-    // Call appropriate calibration method based on step (void methods — fire-and-forget)
+    bool sent = false;
     switch (calibrationStep) {
-        case 0:  // Mid-point calibration
-            ph_sensor_component_->calibrate_mid(calibrationPoint);
-            return true;
-        case 1:  // Low-point calibration
-            ph_sensor_component_->calibrate_low(calibrationPoint);
-            return true;
-        case 2:  // High-point calibration
-            ph_sensor_component_->calibrate_high(calibrationPoint);
-            return true;
+        case 0: sent = ph_sensor_component_->calibrate_mid(calibrationPoint); break;
+        case 1: sent = ph_sensor_component_->calibrate_low(calibrationPoint); break;
+        case 2: sent = ph_sensor_component_->calibrate_high(calibrationPoint); break;
         default:
             ESP_LOGE(TAG, "Invalid calibration step: %d", calibrationStep);
             return false;
     }
+    if (!sent) return false;
+
+    // Verify on the circuit: mid clears the other points, so after mid 1, low 2, high 3 points.
+    const int expected = calibrationStep + 1;
+    int points = -1;
+    for (int attempt = 0; attempt < 2 && points < 0; attempt++) {
+        points = ph_sensor_component_->query_calibration_points();
+    }
+    if (points < expected) {
+        ESP_LOGE(TAG, "pH calibration at %.2f not stored: EZO reports %d point(s), expected %d", calibrationPoint,
+                 points, expected);
+        return false;
+    }
+    ESP_LOGI(TAG, "pH calibration at %.2f verified: EZO reports %d of 3 points", calibrationPoint, points);
+    return true;
 }
 
 bool ESPHomeHAL::isPhSensorReady() const {

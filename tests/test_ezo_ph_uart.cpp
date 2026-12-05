@@ -24,6 +24,9 @@ struct FakeEzo {
   std::string reading = "6.54";
   uint32_t r_ms = 900, cmd_ms = 300;
   std::vector<std::string> temps;  // T values received
+  int cal_points = 0;   // stored calibration points ("Cal,?")
+  bool cal_error = false;  // answer calibration commands with "*ER"
+  bool cal_ignored = false;  // circuit drops calibration commands (count stays)
 
   void attach(EZOPHUARTComponent &c) {
     c.responder = [this, &c](const std::string &cmd) {
@@ -37,7 +40,19 @@ struct FakeEzo {
         temps.push_back(cmd.substr(2));
         if (ok_codes) c.host_rx(now + cmd_ms, ok);
       } else if (cmd == "Cal,?") {
-        c.host_rx(now + cmd_ms, "?Cal,3\r" + ok);
+        c.host_rx(now + cmd_ms, "?CAL," + std::to_string(cal_points) + "\r" + ok);
+      } else if (cmd.rfind("Cal,", 0) == 0) {
+        if (cal_error) {
+          c.host_rx(now + cmd_ms, "*ER\r");
+          return;
+        }
+        if (!cal_ignored) {
+          if (cmd.rfind("Cal,mid", 0) == 0) cal_points = 1;  // mid clears the others
+          else if (cmd.rfind("Cal,low", 0) == 0) cal_points = std::max(cal_points, 2);
+          else if (cmd.rfind("Cal,high", 0) == 0) cal_points = std::max(cal_points, 3);
+          else if (cmd == "Cal,clear") cal_points = 0;
+        }
+        if (ok_codes) c.host_rx(now + cmd_ms, ok);
       } else {
         if (ok_codes) c.host_rx(now + cmd_ms, ok);  // Cal,mid,..., C,1, C,0, L,1 ...
       }
@@ -333,8 +348,37 @@ TEST(ezo_ph_uart, calibration_commands) {
   CHECK_EQ(cmds[1], std::string("Cal,low,4.00"));
   CHECK_EQ(cmds[2], std::string("Cal,high,10.01"));
   CHECK_EQ(esphome::millis() - 10000, (uint32_t) 900);  // 3 x 300 ms
-  r.c.query_calibration_status();
+  CHECK_EQ(r.c.query_calibration_points(), 3);
   CHECK_EQ(std::string(r.cmds().back()), std::string("Cal,?"));
+}
+
+TEST(ezo_ph_uart, calibration_without_ok_code_is_not_a_failure) {
+  // 05.12.2026: RESPONSE,0 -> "No response from sensor during low-point calibration" although the
+  // point was stored. No answer is normal; Cal,? tells whether it was stored.
+  host::set_millis(10000);
+  Rig r;
+  r.ezo.ok_codes = false;
+  CHECK(r.c.calibrate_mid(7.0f));
+  CHECK_EQ(r.c.query_calibration_points(), 1);
+  CHECK(r.c.calibrate_low(4.0f));
+  CHECK_EQ(r.c.query_calibration_points(), 2);
+  CHECK(r.c.calibrate_high(10.01f));
+  CHECK_EQ(r.c.query_calibration_points(), 3);
+}
+
+TEST(ezo_ph_uart, calibration_error_code_and_lost_command) {
+  host::set_millis(10000);
+  Rig r;
+  r.ezo.cal_error = true;
+  CHECK(!r.c.calibrate_mid(7.0f));
+  r.ezo.cal_error = false;
+  r.ezo.ok_codes = false;
+  r.ezo.cal_ignored = true;
+  CHECK(r.c.calibrate_mid(7.0f));             // sent, no answer
+  CHECK_EQ(r.c.query_calibration_points(), 0);  // ... but not stored: the HAL refuses it
+  Rig dead;
+  dead.ezo.dead = true;
+  CHECK_EQ(dead.c.query_calibration_points(), -1);
 }
 
 TEST(ezo_ph_uart, temperature_compensation_command) {

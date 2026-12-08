@@ -9,6 +9,7 @@ For the firmware itself start with `AGENTS.md` (architecture, rules) and `FSMINF
 | File | Content | Trust |
 |---|---|---|
 | `CONTROL_LOGIC.md` | Why pH and EC control work the way they do, plus a table of where the code differs from the original specs and the EC K-factor definition (fixed 2026-11-28) | Current (2026-11-28). `FSMINFO.md` wins on behavior. |
+| `CRASH_2026-12-08_IDLE_MISALIGNED.md` | Open crash (instruction address misaligned in IDLE): problem, evidence, diagnosis steps, occurrence table | Open investigation (2026-12-08) |
 | `LESSONS.md` | Rules learned from the RISC-V alignment crash and the watchdog resets | Current |
 | `EC_Sensor_Calibration.md` | EC/TDS conversion pipeline, temperature compensation, one-point calibration | Current. Code comments cite its section numbers. |
 | `WEBUI_PERFORMANCE_CLEANUP_PLAN.md` | Web UI slowness analysis and the cleanup options | Current (2026-10-04) |

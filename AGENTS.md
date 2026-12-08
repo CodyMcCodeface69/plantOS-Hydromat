@@ -46,7 +46,7 @@ task run               # build + flash + logs   (OTA=true for OTA, IDFMON=true f
 task snoop             # attach to logs only (USB, OTA fallback)
 task log DURATION=1800 # capture logs to a timestamped file
 task config_validate   # validate plantOS.yaml
-task decode -- 0x...   # addr2line for crash addresses
+task decode -- 0x...   # addr2line for crash addresses (FW=<sha8>: archived ELF of that build)
 task reboot | clean
 ```
 
@@ -54,6 +54,13 @@ task reboot | clean
 runs the query over `ssh kelso` and prints one compact line per event, repeats collapsed. Examples: no args = alerts,
 state changes, boots and errors of the last 12 h; `-s 3d -t alert`; `--from "29.11 22:00" --to "30.11 02:00" -t state,night`;
 `-s 7d -t warn --count` (text histogram); `--types` lists the event types. Raw files and Influx: `docs/HETZNER_DEBUG_LOG_CAPTURE.md`.
+
+**Crash decoding needs the ELF of the flashed build.** `task flash` and `task run` (all modes) call
+`tools/archive-elf.sh` after a successful upload. It stores `elf-archive/firmware-<sha8>.elf.xz` (gitignored,
+local to the flashing machine) and a line in `elf-archive/INDEX.txt` (date, commit, dirty). `<sha8>` is the
+`fw=` value of the crash record (`Last crash: ... fw=660360e0`), so `task decode FW=660360e0 -- <pc> <ra> <bt>`
+decodes a crash of any archived build. Flashing by other means (`esphome run` directly, web OTA upload) skips
+this; run `tools/archive-elf.sh` by hand then. Open crash: `docs/CRASH_2026-12-08_IDLE_MISALIGNED.md`.
 
 Enter the environment with `direnv allow` or `nix develop`. Without Nix, use a venv with
 `esphome==2025.4.2` (not in git): `source .venv/bin/activate`. On the owner's Ubuntu laptop `task` is in

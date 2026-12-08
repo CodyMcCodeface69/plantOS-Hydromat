@@ -27,9 +27,10 @@ tasks:
       - make -C tests --no-print-directory -j4 ARGS="{{.CLI_ARGS}}"
 
   flash:
-    desc: Flash plantOS onto MCU.
+    desc: Flash plantOS onto MCU (then keeps the ELF in elf-archive/, see tools/archive-elf.sh).
     cmds:
       - esphome upload {{.ENTRY_POINT}}
+      - tools/archive-elf.sh "task flash" || echo "WARNING - ELF not archived"
 
   run:
     desc: Builds, flashes and attaches to MCU log stream. Use 'task run OTA=true' for OTA flash, 'task run IDFMON=true' for esp-idf-monitor with decoded backtraces.
@@ -52,7 +53,9 @@ tasks:
             echo "Using provided DEVICE_IP: $DEVICE_IP"
           fi
           echo "Attempting OTA flash to $DEVICE_IP..."
-          esphome run {{.ENTRY_POINT}} --device "$DEVICE_IP"
+          esphome run {{.ENTRY_POINT}} --device "$DEVICE_IP" --no-logs || exit 1
+          tools/archive-elf.sh "task run OTA" || echo "WARNING - ELF not archived"
+          esphome logs {{.ENTRY_POINT}} --device "$DEVICE_IP"
         '
         {{else if eq .IDFMON "true"}}
         bash -c '
@@ -89,6 +92,7 @@ tasks:
           echo "Uploading..."
           echo "=============================================="
           esphome upload {{.ENTRY_POINT}} --device "$device" || exit 1
+          tools/archive-elf.sh "task run IDFMON" || echo "WARNING - ELF not archived"
 
           # Find ELF file
           ELF_FILE=".esphome/build/plantos/.pioenvs/plantos/firmware.elf"
@@ -136,7 +140,9 @@ tasks:
               fi
             done
           fi
-          esphome run {{.ENTRY_POINT}} --device "$device"
+          esphome run {{.ENTRY_POINT}} --device "$device" --no-logs || exit 1
+          tools/archive-elf.sh "task run" || echo "WARNING - ELF not archived"
+          esphome logs {{.ENTRY_POINT}} --device "$device"
         '
         {{end}}
 
@@ -430,12 +436,20 @@ tasks:
       - esphome config {{.ENTRY_POINT}}
 
   decode:
-    desc: Decode crash addresses using RISC-V addr2line. Usage - task decode -- 0x420d9443 0x42018682
+    desc: Decode crash addresses using RISC-V addr2line. Usage - task decode -- 0x420d9443 0x42018682. With FW=<sha8> (fw= of the crash record) it uses the archived ELF of that build.
     cmds:
       - |
-        bash -c '
+        FW="{{.FW}}" bash -c '
           ADDR2LINE="${PLATFORMIO_CORE_DIR:-.platformio}/packages/toolchain-riscv32-esp/bin/riscv32-esp-elf-addr2line"
           ELF_FILE=".esphome/build/plantos/.pioenvs/plantos/firmware.elf"
+          if [ -n "$FW" ]; then
+            ARCHIVED=$(tools/archive-elf.sh --path "$FW") || { echo "Error: no archived ELF for fw=$FW in elf-archive/"; exit 1; }
+            ELF_FILE=$(mktemp -t plantos-elf.XXXXXX)
+            trap "rm -f \"$ELF_FILE\"" EXIT
+            case "$ARCHIVED" in *.xz) xz -dc "$ARCHIVED" > "$ELF_FILE" ;; *) gzip -dc "$ARCHIVED" > "$ELF_FILE" ;; esac
+          elif [ -f "$ELF_FILE" ]; then
+            echo "No FW= given: using the current build, fw=$( (sha256sum "$ELF_FILE" 2>/dev/null || shasum -a 256 "$ELF_FILE") | cut -c1-8). Must match fw= of the crash record."
+          fi
 
           if [ ! -f "$ADDR2LINE" ]; then
             echo "Error: RISC-V addr2line not found at $ADDR2LINE"

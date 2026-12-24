@@ -52,8 +52,9 @@ Zeitverhalten** oder **optisch**.
 5. Der Zustand `HIGH=ON, LOW=OFF` (laut FSMINFO-Tabelle **ERROR**) wird nirgends geprüft.
 6. Die Plausibilitätsprüfung läuft nicht während der Wasser-States.
 7. ~~Kleinkram: `static`-Variablen in den Fill-Handlern~~ (im Overhaul schon behoben, `ee678f5`).
-8. **Auto-Feed bricht ab:** Es startet bei H/L/E=001, `startFeed()` prüft nur HIGH/LOW, `FEED_FILLING`
-   verlangt aber alle drei aus. FSMINFO sagt „HIGH und LOW aus, EMPTY darf an sein“ (eigener Fix nach Phase 1).
+8. ~~**Auto-Feed bricht ab:**~~ Es startete bei H/L/E=001, `startFeed()` prüft nur HIGH/LOW, `FEED_FILLING`
+   verlangte aber alle drei aus. Behoben am 2026-12-24 (Commit nach Phase 1): normaler Feed braucht
+   HIGH und LOW aus, der Reservoirwechsel weiter alle drei.
 9. ~~PSM-Eventnamen bei der Wiederherstellung~~ (im Overhaul schon behoben, `652266c`).
 
 ## Konzept: drei unabhängige Barrieren

@@ -407,14 +407,16 @@ void PlantOSController::handleFeedFilling() {
     if (!state_entry_executed_) {
         state_entry_executed_ = true;
 
-        // Safety check - tank must be EMPTY before filling (all 3 sensors OFF)
+        // Level check: a fresh fill (also the daily auto-feed at H/L/E=001) needs HIGH and LOW off and
+        // doses for the LOW->HIGH delta. A reservoir change needs all 3 off: its drain must have reached
+        // EMPTY, because it doses for the total volume (a drain that timed out stops here).
         if (hal_ && hal_->hasWaterLevelSensors()) {
             bool high_sensor = hal_->readWaterLevelHigh();
             bool low_sensor = hal_->readWaterLevelLow();
             bool empty_sensor = hal_->readWaterLevelEmpty();
-            if (high_sensor || low_sensor || empty_sensor) {
-                ESP_LOGE(TAG, "[FEED_FILLING] Tank not empty (H/L/E=%d%d%d) - feed aborted, drain it first",
-                         high_sensor, low_sensor, empty_sensor);
+            if (high_sensor || low_sensor || (is_reservoir_change_ && empty_sensor)) {
+                ESP_LOGE(TAG, "[FEED_FILLING] Tank not low enough (H/L/E=%d%d%d) for a %s - aborted, drain it first",
+                         high_sensor, low_sensor, empty_sensor, is_reservoir_change_ ? "reservoir change" : "fresh fill");
                 auto_ph_correction_pending_ = false;
                 clearPsmEvent();
                 transitionTo(ControllerState::IDLE);

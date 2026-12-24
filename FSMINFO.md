@@ -408,9 +408,9 @@ FEED OPERATION (complete sequence: Fill → Nutrients → pH)
      │  operation           │
      │                      │
      │  SAFETY CHECKS:      │
-     │  1. Verify tank      │
-     │     empty (all 3     │
-     │     sensors OFF)     │
+     │  1. HIGH + LOW OFF   │
+     │     (reservoir       │
+     │     change: all 3)   │
      │  2. Guarded fill     │
      │     entry (latch,    │
      │     sensors, level)  │
@@ -424,8 +424,9 @@ FEED OPERATION (complete sequence: Fill → Nutrients → pH)
      │  - segment limits    │
      └──────────────────────┘
               │
-              ├──[Tank not empty]────────────────▶IDLE
-              │  (sensors ON)                    (Clear flags & PSM)
+              ├──[Tank not low enough]───────────▶IDLE
+              │  (HIGH or LOW ON; reservoir      (Clear flags & PSM)
+              │   change also EMPTY ON)
               │
               ├──[Latched / no sensors / ASG ────▶IDLE
               │   rejects / impossible level]     (Clear flags & PSM)
@@ -644,7 +645,7 @@ calibration, PAUSE, SHUTDOWN or ERROR. The 2-hourly pH check and other states ke
 - **WATER_FILLING / FEED_FILLING**: Refuse to start if water level sensors unavailable — no blind time-based filling (overflow risk); raises `HARDWARE_WATER_SENSORS_MISSING` alert and aborts to IDLE
 - **WATER_EMPTYING**: Abort on EMPTY sensor OFF (prevent dry pump)
 - **WATER_EMPTYING**: Refuse to start if the Shelly integration is disabled (web UI switch "Shelly Integration"). If it is disabled mid-drain, the HAL queues WastewaterPump OFF and the state aborts to IDLE (reservoir change cancelled, PSM event cleared)
-- **FEED_FILLING**: Pre-check HIGH and LOW OFF (level below LOW; doses for the LOW→HIGH delta volume)
+- **FEED_FILLING**: Pre-check HIGH and LOW OFF (level below LOW; doses for the LOW→HIGH delta volume). A reservoir change also needs EMPTY OFF (its drain must have reached EMPTY; it doses for the total volume). Until 2026-12-24 the handler required all 3 OFF for every feed, so the daily auto-feed at H/L/E=001 always aborted there and only the auto-fill ran
 - **AUTOMATIC FEEDING**: Triggers at LOW state (HIGH=OFF, LOW=OFF, EMPTY=ON), max once per day
 
 ### Guarded Fill (overflow protection, since 2026-12-24)

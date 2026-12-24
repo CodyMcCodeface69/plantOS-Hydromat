@@ -399,11 +399,54 @@ TEST(feed_filling, segment_timeout_aborts_without_dosing) {
   }
 }
 
+TEST(feed_filling, fresh_fill_starts_at_the_auto_feed_level_reservoir_change_needs_a_drained_tank) {
+  // was: all 3 sensors had to be off, so the daily auto-feed (H/L/E=001) always aborted here
+  {
+    ControllerFixture f;
+    f.ctrl.auto_ph_correction_pending_ = true;
+    f.hal.level_empty = true;
+    enter(f, ControllerState::FEED_FILLING);
+    CHECK_EQ(f.ctrl.getCurrentState(), ControllerState::FEED_FILLING);
+    CHECK(f.hal.getValveState("WaterValve"));
+    CHECK(f.ctrl.fill_segment_ == plantos_controller::PlantOSController::FillSegment::EMPTY_TO_LOW);
+  }
+  {
+    ControllerFixture f;
+    f.ctrl.is_reservoir_change_ = true;  // a drain that ended by timeout leaves EMPTY on
+    f.ctrl.auto_ph_correction_pending_ = true;
+    f.hal.level_empty = true;
+    enter(f, ControllerState::FEED_FILLING);
+    CHECK_EQ(f.ctrl.getCurrentState(), ControllerState::IDLE);
+    CHECK(!f.ctrl.auto_ph_correction_pending_);
+    CHECK_EQ(f.hal.count("valve", "WaterValve", true), 0);
+  }
+}
+
+TEST(feed_filling, auto_feed_at_level_low_fills_and_doses) {
+  ControllerFixture f;
+  f.ctrl.auto_feeding_enabled_ = true;
+  f.set_time(2026, 12, 24, 12, 0);
+  f.hal.level_empty = true;  // H/L/E=001
+  host::set_millis(1000);
+  f.force_state(ControllerState::IDLE);
+  CHECK(f.ctrl.checkAutoTriggers());
+  CHECK_EQ(f.ctrl.getCurrentState(), ControllerState::FEED_FILLING);
+  tick(f, ControllerState::FEED_FILLING);
+  CHECK(f.hal.getValveState("WaterValve"));
+  f.hal.level_low = true;
+  tick(f, ControllerState::FEED_FILLING);
+  f.hal.level_high = true;
+  tick(f, ControllerState::FEED_FILLING);
+  CHECK_EQ(f.ctrl.getCurrentState(), ControllerState::FEEDING);
+  CHECK(!f.ctrl.isWaterLevelFaultLatched());
+}
+
 TEST(feed_filling, refuses_tank_that_is_not_empty_or_without_sensors) {
   {
     ControllerFixture f;
     f.ctrl.auto_ph_correction_pending_ = true;
     f.hal.level_empty = true;
+    f.hal.level_low = true;  // above LOW: not a fresh fill
     enter(f, ControllerState::FEED_FILLING);
     CHECK_EQ(f.ctrl.getCurrentState(), ControllerState::IDLE);
     CHECK(!f.ctrl.auto_ph_correction_pending_);

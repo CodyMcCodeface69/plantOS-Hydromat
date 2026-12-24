@@ -317,35 +317,39 @@ WATER FILLING (standalone)
      │   WATER_FILLING      │
      │  Blue solid          │
      │                      │
-     │  SAFETY CHECK:       │
-     │  Water level sensors │
-     │  must be available   │
-     │  (no blind fill)     │
+     │  SAFETY CHECKS:      │
+     │  - no fault latch    │
+     │  - sensors available │
+     │    (no blind fill)   │
+     │  - level plausible   │
      │                      │
      │  Turn ON WaterValve  │
-     │  (ASG backstop 600s) │
+     │  (guarded fill,      │
+     │  section 3; ASG      │
+     │  backstop 600s)      │
      │                      │
      │  Monitor:            │
-     │  - Water level HIGH  │
-     │    sensor            │
-     │  - Timeout (10 min)  │
+     │  - HIGH sensor       │
+     │  - segment limits    │
      └──────────────────────┘
               │
-              ├──[Sensors unavailable]───────────▶IDLE
-              │  (SAFETY ABORT, alert             (Clear flags & PSM)
-              │   HARDWARE_WATER_SENSORS_MISSING)
+              ├──[Latched / no sensors / ASG ────▶IDLE
+              │   rejects / impossible level]     (Clear flags & PSM; impossible level
+              │                                    latches WATER_LEVEL_IMPLAUSIBLE)
               │
-              ├──[SafetyGate rejects]────────────▶IDLE
+              ├──[HIGH already ON]───────────────▶IDLE (nothing to fill)
+              │
+              ├──[Segment limit / LOW without ───▶IDLE
+              │   EMPTY / sensors lost]           (Close valve, clear flags & PSM,
+              │                                    LATCH FAULT, no post-fill checks)
               │
               ├──[HIGH sensor ON]────────────────┐
-              │  Close valve                     │
-              │  Clear PSM                       │
+              │  Close valve, clear PSM          │
+              │  (LOW or EMPTY still OFF:        │
+              │   latch fault as well)           │
               │                                  │
-              ├──[Timeout (10 min backup)]───────┤
-              │  Close valve                     │
-              │  Clear PSM                       │
-              │  Alert: HIGH sensor never        │
-              │  triggered                       │
+              ├──[Top-up cap (started with ──────┤
+              │   LOW ON)]: close valve          │
               │                                  │
               └──────────────────────────────────┘
                                                  │
@@ -404,45 +408,37 @@ FEED OPERATION (complete sequence: Fill → Nutrients → pH)
      │  operation           │
      │                      │
      │  SAFETY CHECKS:      │
-     │  1. Water level      │
-     │     sensors must be  │
-     │     available (no    │
-     │     blind fill)      │
-     │  2. Verify tank      │
+     │  1. Verify tank      │
      │     empty (all 3     │
      │     sensors OFF)     │
+     │  2. Guarded fill     │
+     │     entry (latch,    │
+     │     sensors, level)  │
      │                      │
      │  Turn ON WaterValve  │
-     │  (calc'd max time    │
-     │  based on tank vol   │
-     │  and valve flow +    │
-     │  20% margin)         │
+     │  (guarded fill,      │
+     │  section 3)          │
      │                      │
      │  Monitor:            │
-     │  - Water level HIGH  │
-     │    sensor            │
-     │  - Timeout (calc'd)  │
+     │  - HIGH sensor only  │
+     │  - segment limits    │
      └──────────────────────┘
-              │
-              ├──[Sensors unavailable]───────────▶IDLE
-              │  (SAFETY ABORT, alert             (Clear flags & PSM)
-              │   HARDWARE_WATER_SENSORS_MISSING)
               │
               ├──[Tank not empty]────────────────▶IDLE
               │  (sensors ON)                    (Clear flags & PSM)
               │
-              ├──[SafetyGate rejects]────────────▶IDLE
-              │                                   (Clear flags & PSM)
+              ├──[Latched / no sensors / ASG ────▶IDLE
+              │   rejects / impossible level]     (Clear flags & PSM)
               │
-              ├──[HIGH sensor ON]────────────────┐
-              │  Close valve                     │
-              │  Set auto_ph_correction_         │
-              │  pending = true                  │
-              │                                  │
-              └──[Timeout (fallback)]────────────┤
+              ├──[Segment limit / sensors lost]──▶IDLE
+              │  Close valve, LATCH FAULT         (Clear flags & PSM,
+              │                                    NO nutrients dosed)
+              │
+              └──[HIGH sensor ON]────────────────┐
                  Close valve                     │
-                 (overflow prevention)            ▼
-                                          ┌──────────────┐
+                 (LOW or EMPTY still OFF: latch  │
+                  fault; feeding goes on, the    ▼
+                  tank is full)           ┌──────────────┐
                                           │   FEEDING    │
                                           └──────────────┘
                                                   │
@@ -479,9 +475,9 @@ FEED OPERATION (complete sequence: Fill → Nutrients → pH)
 | PH_CALIBRATING     | - None (sensor calibration only, no actuators) |
 | EC_CALIBRATING     | - None (sensor calibration only, no actuators) |
 | FEEDING            | **Setup state only — immediately delegates to EC_FEEDING loop.**<br>- Calculates individual dose = (calendar_mL/L × tank_volume × dose_multiplier) / 5<br>- If EC target configured: sets `feeding_manual_mode_=true`, transitions to EC_FEEDING<br>- If no EC target: uses full calendar dose in single pass via EC_FEEDING<br>**EC_FEEDING → EC_MIXING → EC_MEASURING loop repeats until EC target reached or 20 installments** |
-| WATER_FILLING      | - Turn ON WaterValve (until HIGH sensor or 10-min timeout; ASG backstop 600s)<br>- Opened once per entry, on the first handler call after the transition (entry flag reset by `transitionTo`; until 2026-11-14 only within the first 100 ms and skipped after a fill cut short by stop/pause)<br>- **Aborts to IDLE if water level sensors unavailable (no blind fill)** |
+| WATER_FILLING      | - Turn ON WaterValve until HIGH, the top-up cap or a segment limit (guarded fill, section 3); ASG backstop 600s<br>- Opened once per entry, on the first handler call after the transition (entry flag reset by `transitionTo`; until 2026-11-14 only within the first 100 ms and skipped after a fill cut short by stop/pause)<br>- **Aborts to IDLE if water level sensors unavailable (no blind fill), the water level fault is latched or the level is impossible** |
 | WATER_EMPTYING     | - Turn ON WastewaterPump (until EMPTY sensor OFF or 300s timeout; ASG backstop 1800s)<br>- Started once per entry, on the first handler call (same entry flag as WATER_FILLING) |
-| FEED_FILLING       | - Turn ON WaterValve (calc'd duration, or until HIGH sensor)<br>- **Aborts to IDLE if water level sensors unavailable (no blind fill)** |
+| FEED_FILLING       | - Turn ON WaterValve until HIGH or a segment limit (guarded fill, section 3)<br>- **Aborts to IDLE if water level sensors unavailable (no blind fill), the water level fault is latched or the level is impossible** |
 | EC_PROCESSING      | - None (reads EC; below target − tolerance → EC_CALCULATING, above target + 1.5 × tolerance → alert, else IDLE / pH) |
 | EC_CALCULATING     | - None. Dose (mL/L) = (target − EC) × `ec_K_feed_` (mL/L per µS/cm, learned), split A:B:C by the calendar ratio, each pump capped at its calendar mL/L × tank volume (LOW→HIGH delta). Gap ≤ 10 µS/cm or no calendar ratio → IDLE |
 | EC_FEEDING         | - NutrientPumpA, then B, then C, one at a time: ON for exactly dose / flow rate (mL counted from the measured run time; until 05.12.2026 +200 ms), zero doses skipped. Mother mix ends here → IDLE |
@@ -541,12 +537,12 @@ Every `start*()` below also needs the functions of the active preset (see "Prese
 | resetEcCalibration()       | Any state          | (no transition)      | Reset EC factor to 1.0 (factory default) |
 | startFeeding()             | Must be in IDLE    | FEEDING → EC_FEEDING | Manual EC-dependent nutrient dosing (web UI button)<br>Doses in installments of (calendar_total × multiplier) / 5<br>Loops via EC_MIXING → EC_MEASURING until EC target reached (max 20 installments)<br>Falls back to single-pass if no EC target configured<br>**Blocked in NIGHT state** |
 | startMotherNutrients(L)    | Must be in IDLE    | EC_FEEDING → IDLE    | Dose nutrients for mother plant into a separate container<br>Fixed rates: A=1.44 mL/L, B=0.96 mL/L, C=0.48 mL/L<br>Single pass A→B→C only — no EC loop, no EC_MIXING, no pH correction<br>Volume: user-specified 1–15 L (WebUI number input 04_17)<br>Sets `is_mother_mix_=true` to short-circuit EC_FEEDING→IDLE |
-| startFillTank()            | Must be in IDLE<br>Water level sensors available | WATER_FILLING        | Fill tank → EC check → pH correction (post-fill sequence)<br>**Rejected with error if water level sensors unavailable (overflow risk)**<br>**Blocked in NIGHT state** |
+| startFillTank()            | Must be in IDLE<br>Water level sensors available<br>No water level fault latched | WATER_FILLING        | Fill tank → EC check → pH correction (post-fill sequence)<br>**Rejected with error if water level sensors unavailable (overflow risk) or the water level fault is latched**<br>**Blocked in NIGHT state** |
 | startEmptyTank()           | Must be in IDLE<br>Shelly integration enabled | WATER_EMPTYING       | Drain via WastewaterPump (Shelly socket 2) → IDLE<br>**Rejected with error if Shelly integration disabled**<br>**Blocked in NIGHT state** |
-| startFeed()                | Must be in IDLE<br>Water level sensors available<br>Tank must be empty | FEED_FILLING         | Complete feed: Fill→Nutrients→pH (web UI button "Fresh Fill with Nutrients", "Feed" before 2026-11-29)<br>(safety checks: sensors available, HIGH and LOW OFF, EMPTY may be ON; a fuller tank is recorded in "Last Refusal")<br>**Blocked in NIGHT state** |
+| startFeed()                | Must be in IDLE<br>Water level sensors available<br>Tank must be empty<br>No water level fault latched | FEED_FILLING         | Complete feed: Fill→Nutrients→pH (web UI button "Fresh Fill with Nutrients", "Feed" before 2026-11-29)<br>(safety checks: sensors available, HIGH and LOW OFF, EMPTY may be ON; a fuller tank is recorded in "Last Refusal")<br>**Blocked in NIGHT state** |
 | requestPreset(i) / requestPresetByName() | IDLE, NIGHT, SHUTDOWN, PAUSE or ERROR | (no transition) | Switch preset, see "Presets" |
 | setPresetFunction(), setPresetVolumeDelta/Total(), restartGrow() | IDLE, NIGHT, SHUTDOWN, PAUSE or ERROR | (no transition) | Edit the active preset / restart its grow at day 1 |
-| startReservoirChange()     | Must be in IDLE<br>Shelly integration enabled | WATER_EMPTYING       | Drain → FEED_FILLING → FEEDING → pH correction (total tank volume)<br>**Rejected with error if Shelly integration disabled**<br>**Blocked in NIGHT state** |
+| startReservoirChange()     | Must be in IDLE<br>Shelly integration enabled<br>No water level fault latched | WATER_EMPTYING       | Drain → FEED_FILLING → FEEDING → pH correction (total tank volume)<br>**Rejected with error if Shelly integration disabled or the water level fault is latched (checked before draining)**<br>**Blocked in NIGHT state** |
 | setToShutdown()            | Any state          | SHUTDOWN             | Emergency shutdown (persists) |
 | setToPause()               | Any state          | PAUSE                | Pause system (persists) |
 | setToIdle()                | SHUTDOWN or PAUSE  | IDLE                 | Resume from SHUTDOWN/PAUSE. Forgets the sensor history (`resetSensorHistory()`: plausibility jump base, live pH counters, acid leak window) |
@@ -579,9 +575,9 @@ Every `start*()` below also needs the functions of the active preset (see "Prese
 | EC_FEEDING         | Sum of pump on-times (dose / flow rate each) | → EC_MIXING (mother mix → IDLE) |
 | EC_MIXING          | 300 s; without the preset's air pump × `no_air_pump_settle_factor` (max 20 min) | → EC_MEASURING |
 | EC_MEASURING       | 30 s settle | → PH_PROCESSING (in range or attempts used up, EC_LOW alert) or retry |
-| WATER_FILLING      | 10min (safety backup) or HIGH sensor | → IDLE (sets `auto_ec_check_pending_`; IDLE dispatches EC_PROCESSING when not night mode)<br>Immediate abort → IDLE if water level sensors unavailable |
+| WATER_FILLING      | HIGH sensor, top-up cap or segment limit (section 3) | HIGH / top-up cap → IDLE (sets `auto_ec_check_pending_`; IDLE dispatches EC_PROCESSING when not night mode)<br>Segment limit → close valve, **latch fault**, IDLE without post-fill checks<br>Immediate abort → IDLE if water level sensors unavailable |
 | WATER_EMPTYING     | 300s (fallback) or EMPTY sensor OFF | → IDLE |
-| FEED_FILLING       | Calculated or sensor       | → FEEDING<br>Immediate abort → IDLE if water level sensors unavailable |
+| FEED_FILLING       | HIGH sensor or segment limit (section 3) | HIGH → FEEDING<br>Segment limit → close valve, **latch fault**, IDLE (no nutrients dosed)<br>Immediate abort → IDLE if water level sensors unavailable |
 | EC_CALIBRATING     | ~2.5 min nominal (30s+30s+30s+30s + readings) | → IDLE on COMPLETE, → ERROR on failure |
 
 ---
@@ -644,12 +640,41 @@ calibration, PAUSE, SHUTDOWN or ERROR. The 2-hourly pH check and other states ke
 | ON | OFF | * | **ERROR** | Invalid sensor state | No (check wiring) |
 
 ### State-Specific Safety Actions
-- **WATER_FILLING**: Abort on HIGH sensor ON (prevent overflow)
+- **WATER_FILLING / FEED_FILLING**: Stop on HIGH sensor ON alone (prevent overflow); FEED_FILLING waited for HIGH and LOW until 2026-12-24
 - **WATER_FILLING / FEED_FILLING**: Refuse to start if water level sensors unavailable — no blind time-based filling (overflow risk); raises `HARDWARE_WATER_SENSORS_MISSING` alert and aborts to IDLE
 - **WATER_EMPTYING**: Abort on EMPTY sensor OFF (prevent dry pump)
 - **WATER_EMPTYING**: Refuse to start if the Shelly integration is disabled (web UI switch "Shelly Integration"). If it is disabled mid-drain, the HAL queues WastewaterPump OFF and the state aborts to IDLE (reservoir change cancelled, PSM event cleared)
 - **FEED_FILLING**: Pre-check HIGH and LOW OFF (level below LOW; doses for the LOW→HIGH delta volume)
 - **AUTOMATIC FEEDING**: Triggers at LOW state (HIGH=OFF, LOW=OFF, EMPTY=ON), max once per day
+
+### Guarded Fill (overflow protection, since 2026-12-24)
+
+Shared by WATER_FILLING and FEED_FILLING: `beginGuardedFill()` / `updateGuardedFill()` in `water_ops.cpp`.
+Rationale and later phases: `docs/plan-water-level-plausibility.md`.
+
+A fill is split into segments between sensor crossings. Each segment has its own limit from its volume
+(active preset), the valve flow (`mag_valve_flow_rate_ml_s`) and a 10 % margin (`FILL_TIMEOUT_MARGIN`).
+A crossing re-anchors the timer, so a detached sensor overfills by at most one segment's margin
+(Haupt: 2.7 L above HIGH instead of up to ~27 L).
+
+| Segment | Start | Ends when | Limit (volume) | At the limit |
+|---|---|---|---|---|
+| BELOW_EMPTY | H/L/E=000 | EMPTY ON | 20 % of total (`FILL_BELOW_EMPTY_FRACTION`, placeholder; Haupt 9.5 L) × 1.1 | close, latch `HARDWARE_WATER_SENSOR_EMPTY` |
+| EMPTY_TO_LOW | H/L/E=001 or EMPTY just crossed | LOW ON | (total − delta) × 1.1 | close, latch `HARDWARE_WATER_SENSOR_LOW` |
+| LOW_TO_HIGH | LOW crossed during this fill | HIGH ON | delta × 1.1 | close, latch `HARDWARE_WATER_SENSOR_HIGH` |
+| TOP_UP | H/L/E=011 at start (level inside LOW–HIGH unknown) | HIGH ON | 15 % of delta (`FILL_TOP_UP_FRACTION`; Haupt 4.1 L, Mutter 0.8 L), no margin | close, **no fault** (top-up done, post-fill checks run) |
+
+- **Entry** refuses: fault latched, no level sensors, invalid valve flow, ASG rejection, or an impossible
+  level (`HIGH && (!LOW || !EMPTY)`, `LOW && !EMPTY` → latch `WATER_LEVEL_IMPLAUSIBLE`). HIGH already ON → nothing to fill.
+- **During the fill:** HIGH ON ends it. If LOW or EMPTY is still OFF then, the fault is latched too (the
+  lower sensor is suspect; the tank is full, so a feed goes on dosing). `LOW && !EMPTY` stops and latches.
+- **ASG request** = remaining segment limits + 5 s, clamped to the ASG max (600 s). The ASG max stays the backstop;
+  a fill from a drained tank can need more in the worst case, then the ASG closes the valve first.
+- **Fault latch** (`water_level_fault_latched_`, NVS `WlFault`, survives reboots): `canStart()` refuses FILL,
+  FEED and RESERVOIR_CHANGE ("water level fault latched", shown in "Last Refusal"); `checkAutoTriggers()` skips
+  auto-feed, auto-fill and the auto reservoir change (logged once) and keeps the alert `WATER_LEVEL_FAULT_LATCHED`
+  ("Fills Blocked") up, also after "Clear Alerts". Only the button **Water Level Fault Reset** clears it
+  (resolves the water level alerts); status in the text sensor **Water Level Fault**.
 
 ## 4. Persistent State Recovery (PSM)
 - SHUTDOWN and PAUSE states persist across power loss
@@ -829,6 +854,7 @@ other events only raise an alert. The PSM record is therefore unchanged (no pres
 | `preset_slot_0/1/2` | `{float delta_l, float total_l, uint16 version=1, uint8 mask, uint8 0}`, written only when a value changes; an invalid record is ignored (YAML defaults) |
 | `calendar_slot_0/1/2` | grow day + sync date per calendar (calendar_manager) |
 | `AutoFeedDay[0/1]`, `AutoResWeek[0/1]` | per-preset feed day / reservoir week (see above) |
+| `WlFault` | water level fault latch (bool, global, see "Guarded Fill") |
 
 Once a preset was edited in the UI its record holds all of its values, and later YAML default
 changes no longer apply to it.

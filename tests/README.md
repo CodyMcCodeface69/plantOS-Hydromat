@@ -35,7 +35,7 @@ downloaded. All build output goes to `tests/build/` (git-ignored).
 | `test_pure_math.cpp` | Free functions in `plantos_controller/dosing_math.*` and `schedule_math.*`, called directly: grow-light window (incl. wrap past midnight), night-hour window, `daysFromCivil`, week/weekday, pH check slots, acid dose, K-factor updates, mixing time, robust average, EC window/doses |
 | `test_start_guards.cpp` | `start*()` and `canStart()`: state and hardware each start needs, the state it enters |
 | `test_ph_calibration.cpp` | `handlePhCalibrating` driven through all 3 points (command times and reading counts pinned), failures |
-| `test_water_ops.cpp` | `handleWaterFilling`, `handleWaterEmptying`, `handleFeedFilling` tick by tick: success, timeouts, refusals |
+| `test_water_ops.cpp` | `handleWaterFilling`, `handleWaterEmptying`, `handleFeedFilling` tick by tick: success, timeouts, refusals; guarded fill (segment limits, top-up cap, impossible levels, fault latch across reboot and its reset) |
 | `test_idle_parts.cpp` | PSM hold check in IDLE/NIGHT, grow light schedule (`controlGrowLight`) |
 | `test_presets.cpp` | `preset_model.h` (names, function texts, volume and record validation, status text) and the NVS store `GrowProfile` (first boot = Haupt, persistence, write only on change, corrupt records) |
 | `test_preset_controller.cpp` | Presets in the controller: capability table for every operation × each missing function, auto triggers per function, mixing without air pump, grow light, safety gate block, switch rules / side effects / reboot, edits, per-preset feed markers, texts |

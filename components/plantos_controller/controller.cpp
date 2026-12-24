@@ -67,6 +67,13 @@ void PlantOSController::setup() {
         // Load auto-fill state from NVS (default OFF - safer)
         auto_fill_enabled_ = psm_->loadState(NVS_KEY_AUTO_FILL_ENABLE, false);
 
+        // Water level fault latch (overflow guard): survives reboots on purpose
+        water_level_fault_latched_ = psm_->loadState(NVS_KEY_WL_FAULT, false);
+        if (water_level_fault_latched_) {
+            water_level_fault_reason_ = "latched before reboot";
+            ESP_LOGE(TAG, "Water level fault latched (NVS) - fills blocked until 'Water Level Fault Reset'");
+        }
+
         // Load auto pH correction state from NVS (default ON)
         auto_ph_correction_enabled_ = psm_->loadState(NVS_KEY_AUTO_PH_CORR, true);
 
@@ -466,6 +473,22 @@ bool PlantOSController::checkPeriodicPh(uint32_t now) {
 
 bool PlantOSController::checkAutoTriggers() {
     // ========================================================================
+    // WATER LEVEL FAULT LATCH - suspends every automatic fill (feed, fill, reservoir change)
+    // ========================================================================
+    if (water_level_fault_latched_) {
+        if (!water_level_fault_auto_logged_) {
+            water_level_fault_auto_logged_ = true;
+            ESP_LOGE(TAG, "Auto feed/fill/reservoir change suspended: water level fault latched (%s)",
+                     water_level_fault_reason_.c_str());
+        }
+        // Keep the alert up while latched (also after "Clear Alerts" or a reboot)
+        if (!alerts().isActive("WATER_LEVEL_FAULT_LATCHED")) {
+            alerts().raise("WATER_LEVEL_FAULT_LATCHED", water_level_fault_reason_);
+        }
+        return false;
+    }
+
+    // ========================================================================
     // AUTOMATIC FEEDING CHECK - Once per day when water level reaches LOW
     // ========================================================================
     if (shouldTriggerAutoFeeding()) {
@@ -703,6 +726,12 @@ bool PlantOSController::canStart(Operation op, const char **reason) const {
     const uint8_t missing = preset_model::missingFunctions(operationFunctions(op), profile_.current().mask);
     if (missing != 0) {
         *reason = missingFunctionsReason(missing);
+        return false;
+    }
+    // Water level fault latch (overflow guard): every operation that opens the water valve
+    if (water_level_fault_latched_ &&
+        (op == Operation::FILL || op == Operation::FEED || op == Operation::RESERVOIR_CHANGE)) {
+        *reason = "water level fault latched (check sensors, then Water Level Fault Reset)";
         return false;
     }
     // Hardware each operation needs

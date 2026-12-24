@@ -812,6 +812,17 @@ text_sensor:
     lambda: return id(unified_controller)->lastRefusalText();
     update_interval: 10s
 
+  # Overflow guard: "OK" or "LATCHED: <reason>". While latched, fills are refused.
+  - platform: template
+    name: "Water Level Fault"
+    id: water_level_fault_text
+    icon: "mdi:water-alert"
+    web_server:
+      sorting_group_id: sg_status
+      sorting_weight: 27
+    lambda: return id(unified_controller)->waterLevelFaultText();
+    update_interval: 5s
+
 ################################################################################
 # Button: Controller Management and Manual Routines
 #
@@ -852,6 +863,16 @@ button:
       sorting_weight: 60
     on_press:
       - lambda: id(unified_controller)->startFillTank();
+
+  # Clears the overflow-guard latch after a visual check of the level sensors
+  - platform: template
+    name: "Water Level Fault Reset"
+    icon: "mdi:water-check"
+    web_server:
+      sorting_group_id: sg_controller_actions
+      sorting_weight: 65
+    on_press:
+      - lambda: id(unified_controller)->resetWaterLevelFault();
 
   # State: WATER_EMPTYING
   - platform: template
@@ -1346,7 +1367,7 @@ actuator_safety_gate:
   hal: hal  # Phase 2: Inject HAL dependency for hardware control
   # Max ON time per actuator: a longer request is rejected, a longer run is reported.
   max_durations:
-    WaterValve: 600s       # 10 min - water fill max
+    WaterValve: 600s       # 10 min - backstop only; fills end by sensor segments (FSMINFO "Guarded Fill")
     AcidPump: 30s          # pH dosing (covers PH_MAX_DOSE_ML=10mL at lowered flow rate)
     NutrientPumpA: 120s    # nutrient A (large doses at peak grow days)
     NutrientPumpB: 120s    # nutrient B

@@ -23,6 +23,8 @@ row here. Mark measured rows as done (☑) and enter the values where the "Where
 | ☐ | Anzucht | Calendar pH window | 5.8–6.2 (both phases) | `anzucht: phases[*]` `ph_min` / `ph_max` | as for Mutter, in the propagation tank |
 | ☐ | Anzucht | Calendar nutrient doses and EC | Phase 1: 0 mL/L, EC off (`ec_target: 0`); phase 2: 0.4 / 0.4 / 0.4 mL/L, EC 0.5 ± 0.1 mS/cm | `anzucht: phases[*]` `dose_*_ml_per_L`, `ec_target`, `ec_tolerance` | Only used if Anzucht gets nutrient pumps. Fertilizer chart for seedlings/cuttings; EC meter after a feed |
 | ☐ | Anzucht | Calendar light window | 16:00–08:00 (16 h, as Haupt day 1) | `anzucht: phases[*]` `light_on_time` / `light_off_time` | Light times of the propagation lamp |
+| ☐ | all | Volume below EMPTY after a drain (share of EMPTY→HIGH) | 20 % (`FILL_BELOW_EMPTY_FRACTION`; Haupt 9.5 L) | `plantos_controller/controller.h` `FILL_BELOW_EMPTY_FRACTION` (reflash) | After "Empty Tank" (EMPTY just off) start "Fill Tank" and read the log: seconds from `Valve open` to `Segment EMPTY_TO_LOW` × 100 mL/s = liters below EMPTY. Set the fraction to about twice that ÷ EMPTY→HIGH. Too small latches a false "Water Sensor: Empty" fault after a deep drain |
+| ☐ | all | Freeboard above HIGH (cm / L to the overflow edge) | unknown; the guard assumes ≥ 10 % of LOW→HIGH (Haupt 2.7 L ≈ 1.3 cm) | `controller.h` `FILL_TIMEOUT_MARGIN` (reflash) | Measure from the HIGH mark to the rim; the margin in liters must stay below about half of it |
 
 The K-factors (pH acid dose, EC feed) are global: values learned on one tank are reused after a
 switch and the EMA adapts within a few corrections (owner question 2 in `QUESTIONS.md`).

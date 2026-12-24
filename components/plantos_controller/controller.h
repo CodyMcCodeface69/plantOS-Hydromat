@@ -161,6 +161,17 @@ public:
     /** "Alert State" web UI text ("Clear", "pH Critical (+1 more)"); operator_api.cpp */
     std::string alertStateText() const;
 
+    /**
+     * Water level fault latch (overflow guard, water_ops.cpp). Set when a fill hits a segment
+     * timeout or sees an impossible sensor combination. While set, fill, fresh fill and reservoir
+     * change are refused (manual and automatic). Kept in NVS; only resetWaterLevelFault() clears it.
+     */
+    bool isWaterLevelFaultLatched() const { return water_level_fault_latched_; }
+    /** "Water Level Fault" web UI text: "OK" or "LATCHED: <reason>" */
+    std::string waterLevelFaultText() const;
+    /** Web UI "Water Level Fault Reset", after a visual check of the sensors */
+    void resetWaterLevelFault();
+
     /// YAML default of one preset (`presets:` block), applied before setup() reads NVS
     void setPresetDefaults(uint8_t index, float delta_l, float total_l, uint8_t mask) {
         profile_.set_defaults(index, delta_l, total_l, mask);
@@ -690,6 +701,40 @@ private:
     static constexpr const char* NVS_KEY_AUTO_FILL_ENABLE = "AutoFillEn";
 
     // ========================================================================
+    // Guarded fill (overflow protection, water_ops.cpp; FSMINFO.md "Guarded Fill")
+    // ========================================================================
+    // A fill is split into segments between sensor crossings. Each segment has its own time
+    // limit from its volume (+ margin); a crossing re-anchors the timer, so a detached sensor
+    // overfills by at most one segment's margin.
+    enum class FillSegment : uint8_t {
+        BELOW_EMPTY,   // all OFF -> EMPTY must switch ON within FILL_BELOW_EMPTY_FRACTION x total
+        EMPTY_TO_LOW,  // EMPTY ON, LOW OFF -> LOW within (total - delta)
+        LOW_TO_HIGH,   // LOW crossed during this fill -> HIGH within delta
+        TOP_UP         // LOW already ON at start (level unknown) -> hard cap, no fault
+    };
+    enum class FillStart : uint8_t { STARTED, ALREADY_FULL, REFUSED };
+    enum class FillProgress : uint8_t { RUNNING, FULL, TOP_UP_DONE, FAULT };
+
+    FillSegment fill_segment_{FillSegment::BELOW_EMPTY};
+    uint32_t fill_segment_start_ms_{0};
+    uint32_t fill_segment_limit_ms_{0};
+    uint32_t fill_last_progress_log_ms_{0};
+
+    /// Extra volume per segment on top of its nominal volume (Haupt: 10 % of 27.4 L = 2.7 L = 1.3 cm)
+    static constexpr float FILL_TIMEOUT_MARGIN = 0.10f;
+    /// Max volume from a drained tank (all OFF) until EMPTY switches ON, as a share of the preset's
+    /// EMPTY->HIGH volume (Haupt 9.5 L; placeholder, plan/TO_MEASURE.md)
+    static constexpr float FILL_BELOW_EMPTY_FRACTION = 0.20f;
+    /// Max volume of a top-up started with LOW already ON (the level inside LOW->HIGH is unknown),
+    /// as a share of the preset's LOW->HIGH volume (Haupt 4.1 L = 2 cm, Mutter 0.8 L)
+    static constexpr float FILL_TOP_UP_FRACTION = 0.15f;
+
+    bool water_level_fault_latched_{false};
+    std::string water_level_fault_reason_;
+    bool water_level_fault_auto_logged_{false};  // IDLE logs the suspended auto triggers once
+    static constexpr const char* NVS_KEY_WL_FAULT = "WlFault";
+
+    // ========================================================================
     // Auto pH Correction State
     // ========================================================================
 
@@ -996,6 +1041,12 @@ private:
     void alertWaterSensorsMissing(const char *operation);
     void queuePostFillChecks();
     void finishDrain();
+    FillStart beginGuardedFill(const char *tag);
+    FillProgress updateGuardedFill(const char *tag);
+    void startFillSegment(FillSegment segment, const char *tag);
+    uint32_t fillSegmentLimitMs(FillSegment segment) const;
+    void latchWaterLevelFault(const char *alert_type, const std::string &reason, const std::string &root_cause,
+                              const std::string &user_action);
     void handleEcProcessing();
     void handleEcCalculating();
     void handleEcFeeding();

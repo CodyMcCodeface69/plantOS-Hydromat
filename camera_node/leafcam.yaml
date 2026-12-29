@@ -1,0 +1,34 @@
+# PlantOS leaf camera (second ESP32-S3-CAM), stage 1 of docs/plan-leaf-camera.md: live picture only.
+# It evaluates nothing, raises no alerts and drives no actuators. The C6 does not know about it.
+#
+#   http://plantos-leafcam.local        profile selection (ESPHome page)
+#   http://plantos-leafcam.local:8080   MJPEG stream, one viewer at a time
+#   http://plantos-leafcam.local:8081   single JPEG
+#
+# Board, camera pins, WiFi and stream are in common.yaml, shared with the level camera (camera.yaml).
+# Build with `task leafcam:build`. secrets.yaml is a symlink to ../secrets.yaml, created by the tasks.
+
+esphome:
+  name: plantos-leafcam
+  friendly_name: PlantOS Leaf Camera
+
+packages:
+  common: !include common.yaml
+
+# local: true embeds the frontend that matches ESPHome 2025.4 (see "Known issues" in AGENTS.md).
+web_server:
+  port: 80
+  version: 3
+  local: true
+
+# Which area the camera looks at. Changed by hand when the camera is moved; the C6 never switches it.
+# In stage 1 this is only a label, stage 2 keeps its settings and references per profile.
+select:
+  - platform: template
+    name: Profile
+    id: leaf_profile
+    icon: mdi:leaf
+    options: [anzucht, mutter, haupt]
+    initial_option: haupt
+    restore_value: true
+    optimistic: true

@@ -3,6 +3,7 @@ version: '3'
 vars:
   ENTRY_POINT: plantOS.yaml
   CAM_ENTRY_POINT: camera_node/camera.yaml
+  LEAFCAM_ENTRY_POINT: camera_node/leafcam.yaml
 
 # Per-project PlatformIO home (toolchains, ESP-IDF, cache). The shared ~/.platformio
 # got its toolchain swapped by other ESPHome projects on different versions.
@@ -516,3 +517,35 @@ tasks:
     deps: [cam:secrets]
     cmds:
       - esphome logs {{.CAM_ENTRY_POINT}} {{if .CAM_DEVICE}}--device {{.CAM_DEVICE}}{{end}}
+
+  # ---- Leaf camera (second ESP32-S3-CAM, camera_node/leafcam.yaml). Both cameras look the same on USB:
+  # plug in only the one you want to flash. ----
+  leafcam:build:
+    desc: Build the leaf camera firmware.
+    deps: [cam:secrets]
+    cmds:
+      - esphome compile {{.LEAFCAM_ENTRY_POINT}}
+
+  leafcam:config_validate:
+    desc: Validate camera_node/leafcam.yaml.
+    deps: [cam:secrets]
+    cmds:
+      - esphome config {{.LEAFCAM_ENTRY_POINT}}
+
+  leafcam:flash:
+    desc: Flash the last leaf camera build. Usage - task leafcam:flash CAM_DEVICE=/dev/ttyUSB0
+    deps: [cam:secrets]
+    cmds:
+      - esphome upload {{.LEAFCAM_ENTRY_POINT}} {{if .CAM_DEVICE}}--device {{.CAM_DEVICE}}{{end}}
+
+  leafcam:run:
+    desc: Build and flash the leaf camera, then show its logs. Usage - task leafcam:run CAM_DEVICE=/dev/ttyUSB0
+    deps: [cam:secrets]
+    cmds:
+      - esphome run {{.LEAFCAM_ENTRY_POINT}} {{if .CAM_DEVICE}}--device {{.CAM_DEVICE}}{{end}}
+
+  leafcam:snoop:
+    desc: Attach to the leaf camera logs. Usage - task leafcam:snoop CAM_DEVICE=/dev/ttyUSB0
+    deps: [cam:secrets]
+    cmds:
+      - esphome logs {{.LEAFCAM_ENTRY_POINT}} {{if .CAM_DEVICE}}--device {{.CAM_DEVICE}}{{end}}

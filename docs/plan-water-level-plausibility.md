@@ -22,7 +22,9 @@ Reihenfolge einhalten: „Camera Check“ erst einschalten, wenn die Kamera kali
 
 **B. C6 flashen** (geht auch vor A, der Schalter ist ab Werk aus)
 - [ ] Flash freigeben. Ruhiger Moment: IDLE, keine Füllung oder pH-Korrektur. Vorher Git-Stand der laufenden Firmware
-      notieren (`elf-archive/INDEX.txt`), das ist das Rollback-Ziel. `task run OTA=true`
+      notieren, das ist das Rollback-Ziel. Er steht in `elf-archive/INDEX.txt` auf dem Rechner, der zuletzt geflasht hat
+      (auf dem Ubuntu-Laptop gibt es die Datei nicht). Sind seitdem mehr Änderungen dazugekommen, auch deren Zeilen in
+      `plan/TEST_ON_DEVICE.md` prüfen. Dann `task run OTA=true`
 - [ ] Prüfen nach `plan/TEST_ON_DEVICE.md`, Abschnitt „Camera check“. Mit Schalter aus zeigt „Camera“ `Off`
 
 **C. Einschalten** (braucht A und B)

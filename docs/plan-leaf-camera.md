@@ -39,8 +39,8 @@ Die Blattkamera steuert nichts. Der C6 muss für Stufe 1 weder geändert noch ge
 - [x] **Nur die Blattkamera anstecken.** Beide Kameras haben denselben USB-Chip und sind am Port nicht zu unterscheiden.
       Port mit `ls /dev/ttyUSB*` prüfen, dann `task leafcam:run CAM_DEVICE=/dev/ttyUSBx`
 - [x] Boot-Log: OV5640 erkannt, 8 MB PSRAM, WLAN verbunden, keine Reboot-Schleife
-- [ ] MAC-Adresse aus dem Log nehmen, IP im Router reservieren, neu starten, Adresse hier und in `leafcam.yaml` eintragen.
-      MAC: `1C:29:04:31:1D:00`, bis zur Reservierung `192.168.0.109` (per DHCP, kann wechseln)
+- [x] MAC-Adresse aus dem Log nehmen, IP im Router reservieren, neu starten, Adresse hier und in `leafcam.yaml` eintragen.
+      MAC `1C:29:04:31:1D:00`, reserviert: **`192.168.0.109`**
 
 **C. Test**
 - [x] Livebild und Einzelbild sauber, Bildrate und Ping messen (Vergleich erste Kamera: ~11 Bilder/s, Ping ~6 ms).
@@ -52,9 +52,10 @@ Die Blattkamera steuert nichts. Der C6 muss für Stufe 1 weder geändert noch ge
       | 800×600 | 10,8 | 19 | 6 ms |
       | **1024×768** | 9,3 | 29 | 7 ms |
 
-- [ ] Beide Kameras gleichzeitig streamen: Bleiben Bildrate, `/check` der Füllstandskamera (~0,5 s) und die Web-UI
-      des C6 brauchbar? Bisher nur mit der Blattkamera allein: Seite `/app` des C6 wie ohne Stream (~0,05 s).
-      Die Füllstandskamera war dabei ausgeschaltet
+- [x] Beide Kameras gleichzeitig streamen: Bleiben Bildrate, `/check` der Füllstandskamera (~0,5 s) und die Web-UI
+      des C6 brauchbar? Ja (2026-12-29): Füllstandskamera 11–16 Bilder/s (allein 11–12), Blattkamera 9,5,
+      Ping je ~6 ms, `/check` 0,5–0,9 s (allein ~0,55 s), Seite `/app` des C6 ~0,05 s wie ohne Streams.
+      Direkt nach dem Einschalten war die Füllstandskamera kurz langsamer (6,8 Bilder/s, Lücken bis 1,5 s)
 - [x] Profil umstellen, neu starten: Auswahl ist noch da. Gespeichert wird nur einmal pro Minute, also nach dem
       Umstellen nicht sofort den Strom trennen
 - [x] Höhere Auflösung probieren (800×600, 1024×768) und die beste brauchbare behalten: 1024×768. Am Montageort

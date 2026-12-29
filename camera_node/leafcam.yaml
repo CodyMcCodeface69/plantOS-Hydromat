@@ -1,9 +1,11 @@
 # PlantOS leaf camera (second ESP32-S3-CAM), stage 1 of docs/plan-leaf-camera.md: live picture only.
 # It evaluates nothing, raises no alerts and drives no actuators. The C6 does not know about it.
 #
-#   http://plantos-leafcam.local        profile selection (ESPHome page)
-#   http://plantos-leafcam.local:8080   MJPEG stream, one viewer at a time
-#   http://plantos-leafcam.local:8081   single JPEG
+#   http://192.168.0.109        profile selection (ESPHome page)
+#   http://192.168.0.109:8080   MJPEG stream, one viewer at a time (also plantos-leafcam.local)
+#   http://192.168.0.109:8081   single JPEG
+#
+# The address is a DHCP reservation in the router, so there is no manual_ip here.
 #
 # Board, camera pins, WiFi and stream are in common.yaml, shared with the level camera (camera.yaml).
 # Build with `task leafcam:build`. secrets.yaml is a symlink to ../secrets.yaml, created by the tasks.

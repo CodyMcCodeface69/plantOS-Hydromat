@@ -207,11 +207,11 @@ S3 components go into
 
 **Two cameras, one base:** `camera_node/common.yaml` is the package with everything both boards share (board, PSRAM,
 WiFi, camera pins, stream, snapshot); `camera.yaml` (level camera, above) and `leafcam.yaml` add the rest. A change in
-`common.yaml` reaches both cameras. The **leaf camera** (`plantos-leafcam.local`, MAC 1C:29:04:31:1D:00) is live
+`common.yaml` reaches both cameras. The **leaf camera** (192.168.0.109, DHCP reservation, or `plantos-leafcam.local`; MAC 1C:29:04:31:1D:00) is live
 picture only: stream :8080 and snapshot :8081 in 1024x768, ESPHome page on :80 with the select "Profile" (a label, set
 by hand, never by the C6). It has no `sensor_vision` and the C6 does not know it. Plan and open points:
 `docs/plan-leaf-camera.md`. Both boards look the same on USB: plug in only the one you flash, or flash over WiFi with
-`task leafcam:flash CAM_DEVICE=<ip>`.
+`task leafcam:flash CAM_DEVICE=192.168.0.109`.
 
 ## Known issues
 

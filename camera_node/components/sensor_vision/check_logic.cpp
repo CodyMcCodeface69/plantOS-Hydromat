@@ -33,11 +33,17 @@ Profile emptyProfile(uint8_t index) {
   Profile p{};
   // Anzucht has no water functions, so no level sensors to look at
   p.sensor_mask = index == 0 ? 0 : 0x07;
+  p.cam = DEFAULT_CAM;
   return p;
 }
 
+bool camValid(const CamSettings &c) {
+  return c.auto_exposure <= 1 && c.auto_gain <= 1 && c.exposure <= EXPOSURE_MAX && c.gain <= GAIN_MAX && c.wb_mode <= 4 &&
+         c.vflip <= 1 && c.hmirror <= 1;
+}
+
 bool profileValid(const Profile &p) {
-  if (p.calib > Calib::CONFIRMED || p.sensor_mask > 0x07) return false;
+  if (p.calib > Calib::CONFIRMED || p.sensor_mask > 0x07 || !camValid(p.cam)) return false;
   if (p.calib == Calib::NONE) return true;
   // Written so that NaN fails
   if (!(p.sharp > 0)) return false;

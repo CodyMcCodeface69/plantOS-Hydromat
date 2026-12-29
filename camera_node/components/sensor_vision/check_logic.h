@@ -25,9 +25,22 @@ struct SensorRef {
   float fill, cx, cy;
 };
 
+// Camera settings of a profile. The brightness limits only hold with fixed exposure and gain.
+struct CamSettings {
+  uint8_t auto_exposure, auto_gain;
+  uint16_t exposure;  // sensor lines, 0..EXPOSURE_MAX
+  uint8_t gain;       // 0..GAIN_MAX
+  uint8_t wb_mode;    // 0 auto, 1 sunny, 2 cloudy, 3 office, 4 home
+  uint8_t vflip, hmirror;
+};
+constexpr uint16_t EXPOSURE_MAX = 4000;  // the driver clamps to what the sensor mode allows
+constexpr uint8_t GAIN_MAX = 63;
+constexpr CamSettings DEFAULT_CAM{1, 1, 300, 0, 0, 1, 1};
+bool camValid(const CamSettings &c);
+
 struct Profile {
   Calib calib;
-  uint8_t moved;        // the camera was found moved; only a new calibration clears it
+  uint8_t moved;        // the camera was found moved; cleared by a new calibration or a passed activation
   uint8_t sensor_mask;  // bit per Sensor
   uint8_t has_light;
   SensorRef sensors[SENSOR_COUNT];
@@ -35,6 +48,7 @@ struct Profile {
   float light_on, light_off;  // brightness limits of the light ROI, on > off
   float sharp;                // sharpness() of the reference picture
   uint32_t calibrated_at, confirmed_at;  // unix time, 0 = clock was not set
+  CamSettings cam;
 };
 
 /// False for data that must not be used (then the profile counts as "none")

@@ -21,7 +21,7 @@ CALENDAR_PY     := $(REPO)/components/calendar_manager/phase_tables.py tools/gen
 
 # Camera node (ESP32-S3): only its pure logic
 CAM_DIR  := $(REPO)/camera_node/components/sensor_vision
-CAM_SRCS := vision_math.cpp check_logic.cpp
+CAM_SRCS := vision_math.cpp check_logic.cpp calibration.cpp
 
 # Include order matters: stubs shadow the real ESPHome/ESP-IDF headers; $(BUILD)/inc maps
 # "esphome/components/<name>/..." onto the repo's components/ directory via a symlink.

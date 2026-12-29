@@ -197,6 +197,13 @@ braucht eine Kalibrierung. Gehört in eine spätere Phase.
 - [x] Kalibrier-Seite `http://192.168.0.133/` (Boxen, automatische Suche, Belichtung/Gain/Weißabgleich pro Profil, Licht,
       Live-Test, Aktivieren mit 5 Bildern in Folge; ein Profilwechsel läuft über dieselbe Prüfung). Am Board getestet,
       aber noch ohne echte Sensoren. Bis zur Kalibrierung antwortet `/check` mit `not_confirmed`
+- [x] C6-Seite im Code (2026-12-29, **noch nicht geflasht**): Abfrage, Alarme, Latch bei fehlendem Sensor, Switch
+      „Camera Check“ (Standard **aus**), Text-Sensor „Camera“. Verhalten: FSMINFO „Camera Check“. Abweichungen: eigener
+      HAL-Task statt Shelly-Worker (eine hängende Kamera darf „Ablaufpumpe AUS“ nicht 10 s aufhalten); Latch und
+      `CAMERA_MOVED` erst nach zwei gleichen Ergebnissen; zusätzlich `CAMERA_OFFLINE` und `CAMERA_PROTOCOL`
+- [ ] Bewusst offen: Licht-an-Fenster für automatische Fills (`isLightOn()`). Ohne kalibriertes `light_on` würde es
+      alle automatischen Fills sperren, und der Nachtverbrauch (Phase 0) ist noch nicht gemessen
+- [ ] Bewusst offen: Kamera-Freigabe für den pH+-Zulauf, gehört zu Phase 3 (State existiert noch nicht)
 - [ ] Test ohne Marker am Tank; dabei die Grenzwerte in `check_logic.h` prüfen (bisher Schätzwerte)
 
 **Hardware und Montage**

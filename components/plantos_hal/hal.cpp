@@ -904,7 +904,7 @@ bool ESPHomeHAL::hasTime() const {
 
 namespace {
 
-// Blocking GET, called from the Shelly task only. Returns the HTTP status or -1.
+// Blocking GET, called from the Shelly and the camera task only. Returns the HTTP status or -1.
 // Reads up to body_size-1 bytes of the response into body (NUL-terminated).
 int shellyHttpGet(const char* url, uint32_t timeout_ms, char* body, size_t body_size) {
     esp_http_client_config_t cfg = {};
@@ -1012,6 +1012,61 @@ void ESPHomeHAL::shellyTaskLoop() {
         }
         xQueueSend(shelly_result_queue_, &res, 0);
     }
+}
+
+// ============================================================================
+// CAMERA NODE - async HTTP in its own FreeRTOS task (no logging in there)
+// ============================================================================
+
+void ESPHomeHAL::cameraTaskEntry(void* arg) {
+    static_cast<ESPHomeHAL*>(arg)->cameraTaskLoop();
+}
+
+void ESPHomeHAL::cameraTaskLoop() {
+    // Static: too big for the stack, and there is only one camera task
+    static CameraResult res;
+    for (;;) {
+        CameraJob job;
+        if (xQueueReceive(camera_job_queue_, &job, portMAX_DELAY) != pdTRUE) continue;
+        res = CameraResult{};
+        memcpy(res.profile, job.profile, sizeof(res.profile));
+        char url[112];
+        snprintf(url, sizeof(url), "http://%s/check?expect=%s", camera_host_.c_str(), job.profile);
+        res.status = static_cast<int16_t>(shellyHttpGet(url, CAMERA_HTTP_TIMEOUT_MS, res.body, sizeof(res.body)));
+        xQueueOverwrite(camera_result_queue_, &res);
+    }
+}
+
+bool ESPHomeHAL::requestCameraCheck(const std::string& profile) {
+    if (camera_host_.empty() || camera_busy_) return false;
+    if (!camera_task_) {
+        if (!camera_job_queue_) camera_job_queue_ = xQueueCreate(1, sizeof(CameraJob));
+        if (!camera_result_queue_) camera_result_queue_ = xQueueCreate(1, sizeof(CameraResult));
+        if (!camera_job_queue_ || !camera_result_queue_ ||
+            xTaskCreate(&ESPHomeHAL::cameraTaskEntry, "camera", 6144, this, 1, &camera_task_) != pdPASS) {
+            ESP_LOGE(TAG, "Failed to start the camera task - camera check unavailable");
+            camera_task_ = nullptr;
+            camera_host_.clear();  // do not try again on every loop
+            return false;
+        }
+        ESP_LOGI(TAG, "Camera task started (%s)", camera_host_.c_str());
+    }
+    CameraJob job = {};
+    if (profile.size() >= sizeof(job.profile)) return false;
+    memcpy(job.profile, profile.c_str(), profile.size());
+    camera_busy_ = xQueueSend(camera_job_queue_, &job, 0) == pdTRUE;
+    return camera_busy_;
+}
+
+bool ESPHomeHAL::takeCameraReply(CameraReply* reply) {
+    if (!camera_busy_) return false;
+    static CameraResult res;  // main thread only
+    if (xQueueReceive(camera_result_queue_, &res, 0) != pdTRUE) return false;
+    camera_busy_ = false;
+    reply->status = res.status;
+    reply->expect = res.profile;
+    reply->body = res.body;
+    return true;
 }
 
 bool ESPHomeHAL::queueShellyRequest(const std::string& url, const char* name, uint8_t attempts,

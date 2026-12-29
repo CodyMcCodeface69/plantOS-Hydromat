@@ -123,7 +123,8 @@ void PlantOSController::resetWaterLevelFault() {
         psm_->saveState(NVS_KEY_WL_FAULT, false);
     }
     for (const char *type : {"WATER_LEVEL_FAULT_LATCHED", "WATER_LEVEL_IMPLAUSIBLE", "HARDWARE_WATER_SENSOR_HIGH",
-                             "HARDWARE_WATER_SENSOR_LOW", "HARDWARE_WATER_SENSOR_EMPTY"}) {
+                             "HARDWARE_WATER_SENSOR_LOW", "HARDWARE_WATER_SENSOR_EMPTY",
+                             "WATER_LEVEL_SENSOR_MISSING_VISUAL"}) {
         alerts().resolve(type);
     }
     ESP_LOGW(TAG, "Water level fault reset by operator - fills allowed again");

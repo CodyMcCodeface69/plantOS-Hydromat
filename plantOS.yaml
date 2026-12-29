@@ -823,6 +823,17 @@ text_sensor:
     lambda: return id(unified_controller)->waterLevelFaultText();
     update_interval: 5s
 
+  # Last answer of the camera node, e.g. "haupt: ok, light on, scene 91 % (14:32)"
+  - platform: template
+    name: "Camera"
+    id: camera_text
+    icon: "mdi:camera"
+    web_server:
+      sorting_group_id: sg_status
+      sorting_weight: 28
+    lambda: return id(unified_controller)->cameraText();
+    update_interval: 10s
+
 ################################################################################
 # Button: Controller Management and Manual Routines
 #
@@ -873,6 +884,15 @@ button:
       sorting_weight: 65
     on_press:
       - lambda: id(unified_controller)->resetWaterLevelFault();
+
+  - platform: template
+    name: "Camera Check Now"
+    icon: "mdi:camera"
+    web_server:
+      sorting_group_id: sg_controller_actions
+      sorting_weight: 66
+    on_press:
+      - lambda: id(unified_controller)->requestCameraCheckNow();
 
   # State: WATER_EMPTYING
   - platform: template
@@ -1249,6 +1269,9 @@ plantos_hal:
 
   # ActuatorSafetyGate reference (for state sync on Shelly poll - consolidated HTTP)
   actuator_safety_gate: actuator_safety
+
+  # Camera node (camera_node/, docs/camera-protocol.md). Only asked while the switch "Camera Check" is on
+  camera_host: 192.168.0.133
 
   # Tank volumes are per preset: `plantos_controller: presets:` below.
 
@@ -1977,6 +2000,22 @@ switch:
       - lambda: id(hal).setShellyEnabled(true);
     turn_off_action:
       - lambda: id(hal).setShellyEnabled(false);
+
+  # Camera check of the water level sensors (FSMINFO.md "Camera Check"). OFF: the camera is never asked.
+  # Turn it on after the camera is calibrated: http://192.168.0.133/
+  - platform: template
+    name: "Camera Check"
+    id: camera_check_switch
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    icon: "mdi:camera"
+    web_server:
+      sorting_group_id: sg_controller_settings
+      sorting_weight: 6
+    turn_on_action:
+      - lambda: id(unified_controller)->setCameraCheckEnabled(true);
+    turn_off_action:
+      - lambda: id(unified_controller)->setCameraCheckEnabled(false);
 
   # === Shelly-Controlled Actuators (Shelly Plus 4PM @ 192.168.0.130) ===
   # AirPump on Socket 0, WastewaterPump on Socket 2, GrowLight on Socket 3

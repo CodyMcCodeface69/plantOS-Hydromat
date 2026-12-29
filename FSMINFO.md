@@ -677,6 +677,34 @@ A crossing re-anchors the timer, so a detached sensor overfills by at most one s
   ("Fills Blocked") up, also after "Clear Alerts". Only the button **Water Level Fault Reset** clears it
   (resolves the water level alerts); status in the text sensor **Water Level Fault**.
 
+### Camera Check (camera node, since 2026-12-29)
+
+`updateCameraWatch()` (`camera_watch.cpp`) asks the camera node whether the level sensors are in place; the parser and
+all decisions are in `camera_check.*` (pure, host-tested), the HTTP contract is `docs/camera-protocol.md`.
+Switch **Camera Check** (default **OFF**, then the camera is never asked). The camera changes no state and never starts
+or releases a fill. Its only effect on the FSM is the existing water level fault latch.
+
+- **When:** only in IDLE and NIGHT. Right after switching on, after a preset change and with the button **Camera Check
+  Now**; otherwise every 30 min, every 5 min while something is wrong, and after 1 min to confirm a finding. While the
+  Shelly reports the grow light OFF, or ON for less than 5 min, there are no periodic checks. Without a valid Shelly
+  state (preset without Grow Light, integration off, unreachable) the schedule runs through and dark pictures are ignored.
+- **Request:** own HAL task (10 s timeout), so a hanging camera cannot delay Shelly commands. `expect` = active preset.
+  Answers older than 60 s or for another preset are dropped.
+
+| Answer | Reaction |
+|---|---|
+| `error: null` and a sensor `false`, twice in a row (preset has Water Fill) | latch `WATER_LEVEL_SENSOR_MISSING_VISUAL` (fills blocked until **Water Level Fault Reset**) |
+| `profile_mismatch` | alert `CAMERA_PROFILE_MISMATCH` |
+| `scene_mismatch`, twice in a row | alert `CAMERA_MOVED` |
+| Lamp ON (Shelly) for 5 min but dark in the picture, twice in a row | alert `GROW_LIGHT_MISMATCH` |
+| Unknown `proto` | alert `CAMERA_PROTOCOL` |
+| No or unreadable answer, 3 times in a row | alert `CAMERA_OFFLINE` |
+| `not_confirmed`, `profile_switching`, `img_bad`, `camera_error`, sensor `null` | text sensor **Camera** only |
+
+The `CAMERA_*` and light alerts resolve with the next good answer, or when the switch goes OFF. A latched fault stays.
+Not implemented: the camera as a condition for fills (light window, pH+ via inflow), see
+`docs/plan-water-level-plausibility.md`.
+
 ## 4. Persistent State Recovery (PSM)
 - SHUTDOWN and PAUSE states persist across power loss
 - Water operations (fill, drain, feed, reservoir change) switch the valve / drain pump OFF on boot recovery (table "PSM Events")

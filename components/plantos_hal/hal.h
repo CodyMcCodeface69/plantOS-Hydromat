@@ -69,6 +69,13 @@ struct PumpConfig {
           pwm_intensity(pwm) {}
 };
 
+/// Raw answer of the camera node
+struct CameraReply {
+    int status{-1};      // HTTP status, -1 = no connection
+    std::string expect;  // the profile that was asked for
+    std::string body;
+};
+
 /**
  * Hardware Abstraction Layer (HAL) Interface
  *
@@ -583,6 +590,19 @@ public:
      * @return Timestamp in millis() of last successful state update
      */
     virtual uint32_t getLastShellyStateUpdate() const = 0;
+
+    // ============================================================================
+    // CAMERA NODE - HTTP contract in docs/camera-protocol.md
+    // ============================================================================
+
+    /**
+     * Ask the camera node for a check of `profile` (asynchronous, at most one at a time).
+     * @return false if no camera is configured or a request is still running
+     */
+    virtual bool requestCameraCheck(const std::string& profile) = 0;
+
+    /** Fetch the answer of the last request, once. The HAL does not interpret it. */
+    virtual bool takeCameraReply(CameraReply* reply) = 0;
 };
 
 /**
@@ -725,6 +745,10 @@ public:
     bool getShellySwitchState(uint8_t switchId) const override;
     uint32_t getLastShellyStateUpdate() const override;
 
+    void set_camera_host(const std::string& host) { camera_host_ = host; }
+    bool requestCameraCheck(const std::string& profile) override;
+    bool takeCameraReply(CameraReply* reply) override;
+
 private:
     // Hardware component references (injected via Python)
     esphome::light::LightState* led_{nullptr};
@@ -804,6 +828,28 @@ private:
     void handleShellyResult(const ShellyResult& result);
     static void shellyTaskEntry(void* arg);
     void shellyTaskLoop();
+
+    // ------------------------------------------------------------------------
+    // Camera node: own task, NOT the Shelly worker. A hanging camera (up to 10 s) must not
+    // delay a Shelly command such as "drain pump OFF". Started with the first request.
+    // Main thread and task exchange data only through the two queues.
+    // ------------------------------------------------------------------------
+    struct CameraJob {
+        char profile[16];
+    };
+    struct CameraResult {
+        int16_t status;
+        char profile[16];
+        char body[640];  // /check answers have ~330 bytes
+    };
+    static constexpr uint32_t CAMERA_HTTP_TIMEOUT_MS = 10000;
+    std::string camera_host_;
+    QueueHandle_t camera_job_queue_{nullptr};
+    QueueHandle_t camera_result_queue_{nullptr};
+    TaskHandle_t camera_task_{nullptr};
+    bool camera_busy_{false};  // main thread only
+    static void cameraTaskEntry(void* arg);
+    void cameraTaskLoop();
 
     // Actuator state tracking (for getPumpState/getValveState)
     std::map<std::string, bool> pump_states_;

@@ -6,6 +6,7 @@
 #include "led_behavior.h"
 #include "CentralStatusLogger.h"  // I2C scan result for the status report
 #include "esphome/components/alert_service/alert_service.h"
+#include "camera_check.h"
 #include "grow_profile.h"
 #include "acid_leak.h"
 #include "ph_settle.h"
@@ -171,6 +172,15 @@ public:
     std::string waterLevelFaultText() const;
     /** Web UI "Water Level Fault Reset", after a visual check of the sensors */
     void resetWaterLevelFault();
+
+    /**
+     * Camera check (camera_watch.cpp, FSMINFO.md "Camera Check"): the camera node looks whether the water level
+     * sensors are in place. It can raise alerts and latch the water level fault, never start or release a fill.
+     */
+    void setCameraCheckEnabled(bool enabled);
+    void requestCameraCheckNow();
+    /** "Camera" web UI text */
+    std::string cameraText() const;
 
     /// YAML default of one preset (`presets:` block), applied before setup() reads NVS
     void setPresetDefaults(uint8_t index, float delta_l, float total_l, uint8_t mask) {
@@ -733,6 +743,16 @@ private:
     std::string water_level_fault_reason_;
     bool water_level_fault_auto_logged_{false};  // IDLE logs the suspended auto triggers once
     static constexpr const char* NVS_KEY_WL_FAULT = "WlFault";
+
+    // Camera check (camera_watch.cpp)
+    void updateCameraWatch();
+    void applyCameraAnswer(const CameraAnswer& a, uint32_t now);
+    std::string cameraProfileForPreset() const;  // preset name as the camera spells it
+    bool camera_check_enabled_{false};
+    CameraWatch camera_watch_;
+    uint32_t camera_requested_ms_{0};
+    std::string camera_check_time_;              // "HH:MM" of the last answer
+    static constexpr uint32_t CAMERA_REPLY_MAX_AGE_MS = 60000;
 
     // ========================================================================
     // Auto pH Correction State

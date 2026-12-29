@@ -33,6 +33,10 @@ struct FakeHAL : public plantos_hal::HAL {
   uint32_t ph_interval_ms = 7200000;
   float ph_min = 5.5f, ph_max = 6.2f;
   bool shelly_enabled = true, shelly_reachable = true;
+  bool lamp_on = false;  // Shelly socket 3
+  bool camera_accepts = true;
+  std::vector<std::string> camera_requests;
+  std::vector<plantos_hal::CameraReply> camera_replies;
   bool ph_sensor_ready = true;
   int ph_calib_fail_point = -1;  // startPhCalibration() fails for this point (0 mid, 1 low, 2 high)
 
@@ -171,6 +175,17 @@ struct FakeHAL : public plantos_hal::HAL {
   uint32_t getShellyUptime() const override { return 1000; }
   void updateShellyHealth(bool, uint32_t = 0) override {}
   void updateShellySwitchState(uint8_t, bool) override {}
-  bool getShellySwitchState(uint8_t) const override { return false; }
+  bool getShellySwitchState(uint8_t id) const override { return id == 3 && lamp_on; }
+  bool requestCameraCheck(const std::string &profile) override {
+    if (!camera_accepts) return false;
+    camera_requests.push_back(profile);
+    return true;
+  }
+  bool takeCameraReply(plantos_hal::CameraReply *r) override {
+    if (camera_replies.empty()) return false;
+    *r = camera_replies.front();
+    camera_replies.erase(camera_replies.begin());
+    return true;
+  }
   uint32_t getLastShellyStateUpdate() const override { return 0; }
 };

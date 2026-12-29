@@ -174,6 +174,7 @@ void PlantOSController::loop() {
     }
 
     controlGrowLight();
+    updateCameraWatch();
 }
 
 void PlantOSController::controlGrowLight() {

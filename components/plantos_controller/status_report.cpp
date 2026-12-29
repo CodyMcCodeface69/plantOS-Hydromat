@@ -138,6 +138,8 @@ void PlantOSController::printStatusReport() {
              hal_->isPhSensorReady() ? "ok" : "NOT READY", hal_->hasTemperature() ? "ok" : "no reading",
              hal_->hasWaterLevelSensors() ? "ok" : "MISSING", i2c, a);
 
+    if (camera_check_enabled_) ESP_LOGI(TAG, "Camera: %s", cameraText().c_str());
+
     // Learned factors
     ESP_LOGI(TAG, "K: pH %.4f | EC feed %.6f | EC calibration %.3f", ph_K_, ec_K_feed_,
              hal_->getECCalibrationFactor());

@@ -46,6 +46,7 @@ downloaded. All build output goes to `tests/build/` (git-ignored).
 | `test_robust_averager.cpp` | `sensor_filter/RobustAverager.h` |
 | `test_camera_vision.cpp` | Camera node (`camera_node/components/sensor_vision/`): blob measurement, threshold, scene match, sensor verdicts, error priority, `/check` JSON, on synthetic pictures |
 | `test_camera_calibration.cpp` | Camera node: finding the sensors, light limits, building a profile and every reason to refuse one, activation |
+| `test_camera_check.cpp` | C6 side of the camera check: parser for the `/check` answer (also fed from the camera's own formatter, every truncation), alert policy and schedule (`camera_check.*`), the controller part (`camera_watch.cpp`) |
 | `test_safety_gate.cpp` | `ActuatorSafetyGate`: debounce, max duration, watchdog, interlock, ramping, cycling |
 
 `// SUSPECT:` comments mark behavior that looks like a bug. The test asserts the current

@@ -239,6 +239,7 @@ bool PlantOSController::requestPreset(uint8_t index) {
     if ((new_mask & FN_AIR_PUMP) && !(old_mask & FN_AIR_PUMP)) restoreAirPumpMode();
 
     resetTankState();
+    camera_watch_.restart(esphome::millis());  // ask the camera for the new profile
     loadPhKForActivePreset();      // each tank buffers differently: K per preset
     grow_light_first_run_ = true;  // controlGrowLight() re-evaluates in this loop
     did_initial_date_sync_ = false;

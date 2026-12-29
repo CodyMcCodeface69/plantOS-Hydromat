@@ -59,6 +59,9 @@ CONF_GROW_LIGHT_SWITCH = 'grow_light_switch'
 # ActuatorSafetyGate reference (for state sync on Shelly poll)
 CONF_ACTUATOR_SAFETY_GATE = 'actuator_safety_gate'
 
+# Address of the camera node (docs/camera-protocol.md). Missing = no camera
+CONF_CAMERA_HOST = 'camera_host'
+
 # Valve configuration. The tank volumes are per preset: `plantos_controller: presets:`
 # (the controller pushes the active preset's volumes into the HAL at boot and on every change).
 CONF_MAG_VALVE_FLOW_RATE = 'mag_valve_flow_rate_ml_s'
@@ -117,6 +120,8 @@ CONFIG_SCHEMA = cv.Schema({
 
     # ActuatorSafetyGate reference (for state sync on Shelly poll)
     cv.Optional(CONF_ACTUATOR_SAFETY_GATE): cv.use_id(ActuatorSafetyGate),
+
+    cv.Optional(CONF_CAMERA_HOST): cv.All(cv.string_strict, cv.Length(min=1, max=63)),
 
     # Valve configuration (tank volumes: plantos_controller presets)
     cv.Optional(CONF_MAG_VALVE_FLOW_RATE, default=50.0): cv.float_range(min=0.001, max=1000.0),
@@ -245,6 +250,9 @@ async def to_code(config):
         asg = await cg.get_variable(config[CONF_ACTUATOR_SAFETY_GATE])
         cg.add(var.set_actuator_safety_gate(asg))
 
+
+    if CONF_CAMERA_HOST in config:
+        cg.add(var.set_camera_host(config[CONF_CAMERA_HOST]))
 
     # Inject valve configuration
     cg.add(var.setMagValveFlowRate(config[CONF_MAG_VALVE_FLOW_RATE]))

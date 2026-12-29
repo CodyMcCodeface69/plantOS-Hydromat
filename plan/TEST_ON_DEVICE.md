@@ -109,6 +109,15 @@ Do these when you are at the device. They are ordered from harmless to disruptiv
 | Guarded fill (overflow guard) | WATER_FILLING / FEED_FILLING end by segment limits between sensor crossings (FSMINFO "Guarded Fill") instead of a fixed 600 s / volume × 1.2 timeout; HIGH alone ends a feed fill; a limit or an impossible level closes the valve and latches a fault that blocks every fill until "Water Level Fault Reset"; a feed fill that misses HIGH no longer doses | `7c74297` | 1) Normal fill from H/L/E=001: log `Segment EMPTY_TO_LOW, limit 221 s`, then `Segment LOW_TO_HIGH, limit 301 s`, then `HIGH reached`; "Water Level Fault" = OK. 2) Start a fill from 001, pull the HIGH sensor plug right after `Segment LOW_TO_HIGH`: valve closes 301 s later, alert "Water Sensor: High" + "Fills Blocked", "Water Level Fault" = LATCHED. 3) Press "Fill Tank": refused, "Last Refusal" says water level fault latched. 4) Reboot: still LATCHED. 5) Plug back, "Water Level Fault Reset": OK, alerts resolved | Valve still open after the limit; tank over HIGH; latch gone after reboot; fill starts while latched |
 | Auto-feed at level LOW | FEED_FILLING needs only HIGH and LOW off for a fresh fill (EMPTY may be on); a reservoir change still needs all 3 off. Before, the daily auto-feed at H/L/E=001 always aborted in FEED_FILLING ("Tank not empty") and the auto-fill topped up without nutrients | auto-feed level fix (2026-12-24) | With "Auto EC/Feeding" on and the tank at H/L/E=001, not fed today: log `Auto-feed: level LOW`, `Segment EMPTY_TO_LOW`, `HIGH reached`/`Full after`, then FEEDING doses A/B/C for the LOW→HIGH volume, then pH. Also: "Fresh Fill with Nutrients" at 001 now runs | `Tank not low enough` at 001 (old behavior); a reservoir change that continues after a drain timeout with EMPTY still on |
 
+### Camera check (since 2026-12-29)
+
+| Area | Change | Commit | How to check | Failure sign |
+|---|---|---|---|---|
+| Camera Check OFF (default) | New HAL task (starts with the first request), switch, button, text sensor "Camera" | "Controller: camera check" | After the flash "Camera" shows `Off`, no `Camera task started` line, everything else as before | Any camera line in the log |
+| Camera Check ON, not calibrated | Asks the camera at once, then every 5 min | same | Switch on in IDLE: within seconds `Camera: haupt: NOT CALIBRATED (HH:MM)`, no alert, fills still allowed | Reset, stalling web UI, alert or latch |
+| Camera unplugged | 10 s timeout in the own task | same | Unplug the camera, press "Camera Check Now": web UI and Shelly switches react at once; after 3 failed checks alert `CAMERA_OFFLINE`, resolved after plugging in | Shelly commands delayed, watchdog reset |
+| Sensor missing (after calibration) | Two checks in a row latch the water level fault | same | Take HIGH off the tank, "Camera Check Now": after about 1 min alert "Camera: Sensor Missing" and `Water Level Fault` latched. Put it back, press "Water Level Fault Reset" | No latch, or a latch with all sensors in place |
+
 ### Calendar and status
 
 | Area | Change | Commit | How to check | Failure sign |

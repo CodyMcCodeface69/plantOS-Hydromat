@@ -1,9 +1,11 @@
 # Camera protocol (C6 ↔ camera node)
 
 Contract between the PlantOS controller (C6, client) and the camera node (ESP32-S3, server). Safety relevant:
-the answer will allow or refuse water fills (phase 4b). Change both sides, this file and `PROTO` in **one** commit.
-Code: `camera_node/components/sensor_vision/check_logic.*` (host-tested in `tests/test_camera_vision.cpp`).
-Background: `plan-water-level-plausibility.md`, phase 4. The C6 side does not exist yet.
+the answer can block water fills. Change both sides, this file, `PROTO` (camera) and `CAMERA_PROTO` (C6) in **one** commit.
+Code: camera `camera_node/components/sensor_vision/check_logic.*`, C6 `components/plantos_controller/camera_check.*`
+(tests: `test_camera_vision.cpp`, `test_camera_check.cpp`; the latter feeds the camera's formatter into the C6 parser).
+Background: `plan-water-level-plausibility.md`, phase 4. What the C6 does with an answer: `FSMINFO.md` "Camera Check".
+The C6 only raises alerts and latches the water level fault; no fill waits for a release from the camera yet.
 
 ## `GET http://192.168.0.133/check?expect=<preset>`
 

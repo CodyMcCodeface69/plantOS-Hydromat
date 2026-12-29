@@ -26,7 +26,7 @@ its keys match the publish block in `plantOS.yaml`.
 | `DESK_DISPLAY_FIRMWARE.md` | Spec for the e-ink desk display that subscribes to `plantos/vitals` | Contract. Keep the payload keys byte-compatible. |
 | `HETZNER_LOGGING_SETUP.md` | Setup plan for the server side: Mosquitto, Telegraf, InfluxDB, Grafana | Contract for the payload. The server steps cannot be checked from this repo. |
 | `HETZNER_DEBUG_LOG_CAPTURE.md` | Server-side capture of the device log from `plantos/debug`; the top section describes what runs now (Loki + Grafana "PlantOS Debug", Nextcloud archive) | Same. What arrives there depends on the firmware's log level. |
-| `camera-protocol.md` | HTTP contract between the C6 and the camera node (`/check`) | Contract. Camera side implemented, C6 side not yet. |
+| `camera-protocol.md` | HTTP contract between the C6 and the camera node (`/check`) | Contract. Both sides implemented; the C6 side is not flashed yet. |
 | `TELEGRAM_ALERTS_PLAN.md` | Telegram alerts: server rules on kelso, firmware `plantos/alerts` events, payload and log-line contract | Current (2026-11-30); phase B on the device after the next flash. |
 
 ## Plans that are not implemented
@@ -34,7 +34,7 @@ its keys match the publish block in `plantOS.yaml`.
 | File | Content | Trust |
 |---|---|---|
 | `MOTHERPLANT_CHAMBER_PLAN.md` | Design for a second, pH-only chamber with its own probe and controller | Design only. Check it against the preset work in `plan/03-presets.md` before building on it. |
-| `plan-water-level-plausibility.md` | Water level plausibility, overflow guard, pH+ via inflow, camera node (ESP32-S3) | Phase 1 (guarded fill) is in the code, see FSMINFO "Guarded Fill"; phase 4a (camera) is in progress in `camera_node/` (camera firmware with `/check` and calibration page done, not calibrated yet); the rest of phases 2-5 is design only |
+| `plan-water-level-plausibility.md` | Water level plausibility, overflow guard, pH+ via inflow, camera node (ESP32-S3) | Phase 1 (guarded fill) is in the code, see FSMINFO "Guarded Fill"; phase 4a (camera) is in progress in `camera_node/` (camera firmware with `/check` and calibration page done, not calibrated yet); the C6 asks the camera and raises alerts (phase 4b in part, FSMINFO "Camera Check", not flashed yet); the rest of phases 2-5 is design only |
 | `plan-ac-infinity-smart-drying.md` | Humidity-controlled drying with an AC Infinity fan through a Hetzner middleware | Design only, nothing of it exists in the code |
 
 ## archive/

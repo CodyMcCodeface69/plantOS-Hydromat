@@ -35,7 +35,7 @@ its keys match the publish block in `plantOS.yaml`.
 |---|---|---|
 | `MOTHERPLANT_CHAMBER_PLAN.md` | Design for a second, pH-only chamber with its own probe and controller | Design only. Check it against the preset work in `plan/03-presets.md` before building on it. |
 | `plan-water-level-plausibility.md` | Water level plausibility, overflow guard, pH+ via inflow, camera node (ESP32-S3) | Phase 1 (guarded fill) is in the code, see FSMINFO "Guarded Fill"; phase 4a (camera) is in progress in `camera_node/` (camera firmware with `/check` and calibration page done, not calibrated yet); the C6 asks the camera and raises alerts (phase 4b in part, FSMINFO "Camera Check", not flashed yet); the rest of phases 2-5 is design only |
-| `plan-leaf-camera.md` | Second ESP32-S3-CAM that watches the leaves: live picture first, leaf colour and alerts later | Design only, nothing of it exists in the code |
+| `plan-leaf-camera.md` | Second ESP32-S3-CAM that watches the leaves: live picture first, leaf colour and alerts later | Stage 1 (live picture) is built and flashed (`camera_node/leafcam.yaml`), not mounted yet; stage 2 (evaluation, alerts) is ideas only |
 | `plan-ac-infinity-smart-drying.md` | Humidity-controlled drying with an AC Infinity fan through a Hetzner middleware | Design only, nothing of it exists in the code |
 
 ## archive/

@@ -1,6 +1,6 @@
 # Plan: Blattkamera (zweiter ESP32-S3-CAM)
 
-Stand: 2026-12-29. **Nur Plan, noch nichts umgesetzt.** Das Board ist da. Hardware: baugleich mit der Füllstandskamera
+Stand: 2026-12-29. **Stufe 1: Code fertig, Blattkamera geflasht und am Schreibtisch getestet, noch nicht montiert.** Hardware: baugleich mit der Füllstandskamera
 (ESP32-S3-CAM N16R8, OV5640, CH340-USB), siehe „Board und Bring-up“ in `plan-water-level-plausibility.md`, Phase 4.
 
 ## Ziel
@@ -26,27 +26,39 @@ Die Blattkamera steuert nichts. Der C6 muss für Stufe 1 weder geändert noch ge
 ## Stufe 1: Livebild
 
 **A. Code** (geht ohne das Board)
-- [ ] `camera_node/common.yaml` aus `camera.yaml` herausziehen: `esp32`, `psram`, `logger`, `wifi`, `ota`, `api`, `time`,
+- [x] `camera_node/common.yaml` aus `camera.yaml` herausziehen: `esp32`, `psram`, `logger`, `wifi`, `ota`, `api`, `time`,
       beide `on_boot`-Schritte, `esp32_camera` mit Pinbelegung, Stream und Snapshot
-- [ ] `camera.yaml` behält Name, `external_components` und `sensor_vision`. Mit `esphome config` vor und nach dem Umbau
-      vergleichen: Die aufgelöste Konfiguration muss inhaltlich gleich sein
-- [ ] `leafcam.yaml`: Name, Package, sonst nur Abweichungen (Auflösung, Spiegelung), dazu `web_server` und die Auswahl
+- [x] `camera.yaml` behält Name, `external_components` und `sensor_vision`. Mit `esphome config` vor und nach dem Umbau
+      vergleichen: Die aufgelöste Konfiguration muss inhaltlich gleich sein (ist sie; auch der erzeugte Code ist gleich)
+- [x] `leafcam.yaml`: Name, Package, sonst nur Abweichungen (Auflösung, Spiegelung), dazu `web_server` und die Auswahl
       „Profile“ (Template-Select mit `restore_value`, Start: Haupt)
-- [ ] Tasks `leafcam:build | flash | run | snoop | config_validate`, gleich aufgebaut wie `cam:*`
-- [ ] Beide Firmwares bauen
+- [x] Tasks `leafcam:build | flash | run | snoop | config_validate`, gleich aufgebaut wie `cam:*`
+- [x] Beide Firmwares bauen
 
 **B. Erstes Flashen** (per USB, danach geht es per WLAN)
-- [ ] **Nur die Blattkamera anstecken.** Beide Kameras haben denselben USB-Chip und sind am Port nicht zu unterscheiden.
+- [x] **Nur die Blattkamera anstecken.** Beide Kameras haben denselben USB-Chip und sind am Port nicht zu unterscheiden.
       Port mit `ls /dev/ttyUSB*` prüfen, dann `task leafcam:run CAM_DEVICE=/dev/ttyUSBx`
-- [ ] Boot-Log: OV5640 erkannt, 8 MB PSRAM, WLAN verbunden, keine Reboot-Schleife
-- [ ] MAC-Adresse aus dem Log nehmen, IP im Router reservieren, neu starten, Adresse hier und in `leafcam.yaml` eintragen
+- [x] Boot-Log: OV5640 erkannt, 8 MB PSRAM, WLAN verbunden, keine Reboot-Schleife
+- [ ] MAC-Adresse aus dem Log nehmen, IP im Router reservieren, neu starten, Adresse hier und in `leafcam.yaml` eintragen.
+      MAC: `1C:29:04:31:1D:00`, bis zur Reservierung `192.168.0.109` (per DHCP, kann wechseln)
 
 **C. Test**
-- [ ] Livebild und Einzelbild sauber, Bildrate und Ping messen (Vergleich erste Kamera: ~11 Bilder/s, Ping ~6 ms)
+- [x] Livebild und Einzelbild sauber, Bildrate und Ping messen (Vergleich erste Kamera: ~11 Bilder/s, Ping ~6 ms).
+      Am Schreibtisch, sehr gutes WLAN (-14 dB), keine defekten Bilder:
+
+      | Auflösung | Bilder/s | kB pro Bild | Ping im Mittel |
+      |---|---|---|---|
+      | 640×480 | 10,8 | 14 | 12 ms |
+      | 800×600 | 10,8 | 19 | 6 ms |
+      | **1024×768** | 9,3 | 29 | 7 ms |
+
 - [ ] Beide Kameras gleichzeitig streamen: Bleiben Bildrate, `/check` der Füllstandskamera (~0,5 s) und die Web-UI
-      des C6 brauchbar?
-- [ ] Profil umstellen, neu starten: Auswahl ist noch da
-- [ ] Höhere Auflösung probieren (800×600, 1024×768) und die beste brauchbare behalten
+      des C6 brauchbar? Bisher nur mit der Blattkamera allein: Seite `/app` des C6 wie ohne Stream (~0,05 s).
+      Die Füllstandskamera war dabei ausgeschaltet
+- [x] Profil umstellen, neu starten: Auswahl ist noch da. Gespeichert wird nur einmal pro Minute, also nach dem
+      Umstellen nicht sofort den Strom trennen
+- [x] Höhere Auflösung probieren (800×600, 1024×768) und die beste brauchbare behalten: 1024×768. Am Montageort
+      nachmessen, ein Bild voller Blätter ist größer als das vom Schreibtisch
 - [ ] Nach einem Tag: Läuft sie noch ohne Neustart? Wird das Board im Zelt zu warm?
 
 **D. Montage** (Eigentümer)

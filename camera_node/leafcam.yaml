@@ -15,6 +15,11 @@ esphome:
 packages:
   common: !include common.yaml
 
+# More detail than the level camera (640x480). Measured 2026-12-29 on the desk: 1024x768 9.3 fps, 800x600 and
+# 640x480 10.8 fps. If the picture stutters at the mounting place, go back to 800X600.
+esp32_camera:
+  resolution: 1024X768
+
 # local: true embeds the frontend that matches ESPHome 2025.4 (see "Known issues" in AGENTS.md).
 web_server:
   port: 80
@@ -22,6 +27,7 @@ web_server:
   local: true
 
 # Which area the camera looks at. Changed by hand when the camera is moved; the C6 never switches it.
+# Kept over a restart, but written to flash only once a minute: do not cut the power right after a change.
 # In stage 1 this is only a label, stage 2 keeps its settings and references per profile.
 select:
   - platform: template

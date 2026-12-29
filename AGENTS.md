@@ -49,6 +49,7 @@ task config_validate   # validate plantOS.yaml
 task decode -- 0x...   # addr2line for crash addresses (FW=<sha8>: archived ELF of that build)
 task reboot | clean
 task cam:build         # camera node (ESP32-S3); also cam:flash, cam:run, cam:snoop, cam:config_validate
+task leafcam:build     # leaf camera (second ESP32-S3); same subtasks as cam:*
 ```
 
 **Production logs** (the device's MQTT `plantos/debug` log in Loki on kelso, ~1 year): `tools/plantos-logs.py`
@@ -199,10 +200,18 @@ is in `vision_math.*` / `check_logic.*` (host tests: `tests/test_camera_vision.c
 `sensor_vision.*` (HTTP task → worker task → answer; NVS, logging and sensor settings only in `loop()`) and
 `calibration_api.cpp`. The calibration page `camera_node/ui/calibrate.html` is served at `/`; until a profile is
 calibrated and activated there, every check answers `not_confirmed`.
-Do not raise the drive strength of the camera clock pin and do not re-enable the `cam_hal` log (reasons in `camera.yaml`).
+Do not raise the drive strength of the camera clock pin and do not re-enable the `cam_hal` log (reasons in `common.yaml`).
 S3 components go into
 `camera_node/components/`, never into `components/`. With both boards on USB pass `CAM_DEVICE=/dev/ttyUSBx` to
 `cam:*`, and check which port `task flash` / `task run` picks.
+
+**Two cameras, one base:** `camera_node/common.yaml` is the package with everything both boards share (board, PSRAM,
+WiFi, camera pins, stream, snapshot); `camera.yaml` (level camera, above) and `leafcam.yaml` add the rest. A change in
+`common.yaml` reaches both cameras. The **leaf camera** (`plantos-leafcam.local`, MAC 1C:29:04:31:1D:00) is live
+picture only: stream :8080 and snapshot :8081 in 1024x768, ESPHome page on :80 with the select "Profile" (a label, set
+by hand, never by the C6). It has no `sensor_vision` and the C6 does not know it. Plan and open points:
+`docs/plan-leaf-camera.md`. Both boards look the same on USB: plug in only the one you flash, or flash over WiFi with
+`task leafcam:flash CAM_DEVICE=<ip>`.
 
 ## Known issues
 

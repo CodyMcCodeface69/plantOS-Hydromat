@@ -181,7 +181,7 @@ braucht eine Kalibrierung. Gehört in eine spätere Phase.
 | Werksfirmware | nur eine LED-/USB-Demo von Espressif (`led_strip`), kein Kameratest |
 | Kamerasensor | OV5640 erkannt (PID 0x5640, SCCB 0x3c) |
 | Pinbelegung | übliche S3-CAM-Belegung (wie ESP32-S3-EYE), am Board bestätigt, siehe `camera_node/camera.yaml` |
-| Bild | 640×480 JPEG sauber, Stream ~4–5 Bilder/s, Snapshot 0,1–0,6 s; mDNS `plantos-cam.local` (DHCP) |
+| Bild | 640×480 JPEG sauber, Stream ~4–5 Bilder/s, Snapshot 0,1–0,6 s; IP `192.168.0.133` (im Router reserviert), mDNS `plantos-cam.local` |
 
 - [x] Bring-up-Firmware `camera_node/camera.yaml` (nur Livebild :8080 und Snapshot :8081) und Tasks `cam:*`
 - [x] Geflasht 2026-12-29: Sensor, PSRAM, WLAN, Stream und Snapshot laufen

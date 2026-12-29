@@ -191,6 +191,7 @@ Give every new entity a group.
 ## Camera node (`camera_node/`)
 
 A second device in the same repo: ESP32-S3-CAM (N16R8, 16 MB flash, 8 MB PSRAM, CH340 USB), same ESPHome version.
+Address: 192.168.0.133 (DHCP reservation in the router) or `plantos-cam.local`.
 It drives no actuators and only delivers pictures; the HAL rules above are for the C6. Today `camera.yaml` is a
 **bring-up firmware** (stream :8080, snapshot :8081) (pin map verified on the board, OV5640); `/check`, profiles and the
 calibration page are still design, see `docs/plan-water-level-plausibility.md` phase 4. S3 components go into

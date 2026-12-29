@@ -1,8 +1,10 @@
 # PlantOS camera node (ESP32-S3-CAM), BRING-UP firmware for phase 4a of
 # docs/plan-water-level-plausibility.md. It serves pictures only: no /check, no profiles, no actuators.
 #
-#   http://plantos-cam.local:8080  MJPEG stream
-#   http://plantos-cam.local:8081  single JPEG
+#   http://192.168.0.133:8080  MJPEG stream   (also plantos-cam.local)
+#   http://192.168.0.133:8081  single JPEG
+#
+# The address is a DHCP reservation in the router, so there is no manual_ip here.
 #
 # Build with `task cam:build`. secrets.yaml is a symlink to ../secrets.yaml, created by the cam:* tasks.
 

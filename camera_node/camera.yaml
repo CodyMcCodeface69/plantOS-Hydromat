@@ -40,8 +40,8 @@ ota:
 api:
   reboot_timeout: 0s
 
-# UNVERIFIED pin map: the common "ESP32-S3-CAM" layout (same as Espressif's ESP32-S3-EYE).
-# It is right if the boot log shows the detected sensor instead of "Setup Failed".
+# Pin map: the common "ESP32-S3-CAM" layout (same as Espressif's ESP32-S3-EYE).
+# Verified on the board 2026-12-29: OV5640 detected at 0x3c, clean pictures.
 esp32_camera:
   id: cam
   name: Camera

@@ -179,10 +179,12 @@ braucht eine Kalibrierung. Gehört in eine spätere Phase.
 | Flash / PSRAM | 16 MB (quad, 3,3 V) / 8 MB eingebettet (N16R8 bestätigt) |
 | USB | CH340 (`1a86:7523`), am Laptop `/dev/ttyUSB0`, Konsole auf UART0 |
 | Werksfirmware | nur eine LED-/USB-Demo von Espressif (`led_strip`), kein Kameratest |
-| Kamerasensor, Pinbelegung | **noch nicht geprüft.** In `camera_node/camera.yaml` steht die übliche S3-CAM-Belegung (wie ESP32-S3-EYE) |
+| Kamerasensor | OV5640 erkannt (PID 0x5640, SCCB 0x3c) |
+| Pinbelegung | übliche S3-CAM-Belegung (wie ESP32-S3-EYE), am Board bestätigt, siehe `camera_node/camera.yaml` |
+| Bild | 640×480 JPEG sauber, Stream ~4–5 Bilder/s, Snapshot 0,1–0,6 s; mDNS `plantos-cam.local` (DHCP) |
 
 - [x] Bring-up-Firmware `camera_node/camera.yaml` (nur Livebild :8080 und Snapshot :8081) und Tasks `cam:*`
-- [ ] Flashen; im Bootlog Sensor (OV5640?) und PSRAM prüfen, damit ist auch die Pinbelegung bestätigt
+- [x] Geflasht 2026-12-29: Sensor, PSRAM, WLAN, Stream und Snapshot laufen
 - [ ] Schärfe und Bildwinkel am Montageort prüfen (alle 3 Sensoren im Bild?)
 - [ ] LEDs auf dem Board finden (Power, Status, RGB) und dunkel bekommen
 - [ ] Prototyp ohne Marker, danach Entscheidung Option A oder B

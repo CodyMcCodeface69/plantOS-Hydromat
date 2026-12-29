@@ -192,7 +192,7 @@ Give every new entity a group.
 
 A second device in the same repo: ESP32-S3-CAM (N16R8, 16 MB flash, 8 MB PSRAM, CH340 USB), same ESPHome version.
 It drives no actuators and only delivers pictures; the HAL rules above are for the C6. Today `camera.yaml` is a
-**bring-up firmware** (stream :8080, snapshot :8081) with an **unverified pin map**; `/check`, profiles and the
+**bring-up firmware** (stream :8080, snapshot :8081) (pin map verified on the board, OV5640); `/check`, profiles and the
 calibration page are still design, see `docs/plan-water-level-plausibility.md` phase 4. S3 components go into
 `camera_node/components/`, never into `components/`. With both boards on USB pass `CAM_DEVICE=/dev/ttyUSBx` to
 `cam:*`, and check which port `task flash` / `task run` picks.

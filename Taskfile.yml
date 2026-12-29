@@ -2,6 +2,7 @@ version: '3'
 
 vars:
   ENTRY_POINT: plantOS.yaml
+  CAM_ENTRY_POINT: camera_node/camera.yaml
 
 # Per-project PlatformIO home (toolchains, ESP-IDF, cache). The shared ~/.platformio
 # got its toolchain swapped by other ESPHome projects on different versions.
@@ -479,3 +480,39 @@ tasks:
 
           "$ADDR2LINE" -fiaC -e "$ELF_FILE" "$@"
         ' -- {{.CLI_ARGS}}
+
+  # ---- Camera node (ESP32-S3, camera_node/). CAM_DEVICE=<port or IP> picks the target. ----
+  cam:secrets:
+    internal: true
+    cmds:
+      - ln -sfn ../secrets.yaml camera_node/secrets.yaml
+
+  cam:build:
+    desc: Build the camera node firmware.
+    deps: [cam:secrets]
+    cmds:
+      - esphome compile {{.CAM_ENTRY_POINT}}
+
+  cam:config_validate:
+    desc: Validate camera_node/camera.yaml.
+    deps: [cam:secrets]
+    cmds:
+      - esphome config {{.CAM_ENTRY_POINT}}
+
+  cam:flash:
+    desc: Flash the last camera node build. Usage - task cam:flash CAM_DEVICE=/dev/ttyUSB0
+    deps: [cam:secrets]
+    cmds:
+      - esphome upload {{.CAM_ENTRY_POINT}} {{if .CAM_DEVICE}}--device {{.CAM_DEVICE}}{{end}}
+
+  cam:run:
+    desc: Build and flash the camera node, then show its logs. Usage - task cam:run CAM_DEVICE=/dev/ttyUSB0
+    deps: [cam:secrets]
+    cmds:
+      - esphome run {{.CAM_ENTRY_POINT}} {{if .CAM_DEVICE}}--device {{.CAM_DEVICE}}{{end}}
+
+  cam:snoop:
+    desc: Attach to the camera node logs. Usage - task cam:snoop CAM_DEVICE=/dev/ttyUSB0
+    deps: [cam:secrets]
+    cmds:
+      - esphome logs {{.CAM_ENTRY_POINT}} {{if .CAM_DEVICE}}--device {{.CAM_DEVICE}}{{end}}

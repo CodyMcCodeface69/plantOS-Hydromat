@@ -15,3 +15,6 @@
 /boot_logs.txt
 # Archived ELF of every flashed build (tools/archive-elf.sh), stays local
 /elf-archive/
+# Camera node: build directory and the symlink to ../secrets.yaml
+/camera_node/.esphome/
+/camera_node/secrets.yaml

@@ -48,6 +48,7 @@ task log DURATION=1800 # capture logs to a timestamped file
 task config_validate   # validate plantOS.yaml
 task decode -- 0x...   # addr2line for crash addresses (FW=<sha8>: archived ELF of that build)
 task reboot | clean
+task cam:build         # camera node (ESP32-S3); also cam:flash, cam:run, cam:snoop, cam:config_validate
 ```
 
 **Production logs** (the device's MQTT `plantos/debug` log in Loki on kelso, ~1 year): `tools/plantos-logs.py`
@@ -186,6 +187,15 @@ There are about 96 web UI entities in the production build (~125 with the debug 
 (`sg_status`, `sg_preset`, `sg_sensors`, `sg_controller_actions`, `sg_controller_settings`, `sg_calendar`,
 `sg_actuators`, `sg_system`, `sg_debug_logging`, `sg_debug_gpio`, `sg_debug_hal`).
 Give every new entity a group.
+
+## Camera node (`camera_node/`)
+
+A second device in the same repo: ESP32-S3-CAM (N16R8, 16 MB flash, 8 MB PSRAM, CH340 USB), same ESPHome version.
+It drives no actuators and only delivers pictures; the HAL rules above are for the C6. Today `camera.yaml` is a
+**bring-up firmware** (stream :8080, snapshot :8081) with an **unverified pin map**; `/check`, profiles and the
+calibration page are still design, see `docs/plan-water-level-plausibility.md` phase 4. S3 components go into
+`camera_node/components/`, never into `components/`. With both boards on USB pass `CAM_DEVICE=/dev/ttyUSBx` to
+`cam:*`, and check which port `task flash` / `task run` picks.
 
 ## Known issues
 

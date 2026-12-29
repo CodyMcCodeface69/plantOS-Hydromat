@@ -1,8 +1,9 @@
 # Plan: Plausibilitätsprüfung Wasserstandssensoren + pH+ über Zulauf
 
 Stand: 2026-12-24. Geschrieben gegen `99a181e`, Phase 1 umgesetzt auf dem Overhaul-Stand (`d4d0358`+).
-Die Abschnitte „Ist-Zustand“ und „Lücken“ beschreiben den Code **vor** Phase 1. Phase 4 (Kamera) startet, sobald
-der ESP32-S3-CAM (OV5640) geliefert ist. Phase 0–3 hängen nicht davon ab.
+Die Abschnitte „Ist-Zustand“ und „Lücken“ beschreiben den Code **vor** Phase 1. Der
+ESP32-S3-CAM ist seit 2026-12-29 da, Phase 4a hat begonnen (Stand siehe „Board und Bring-up“ in Phase 4).
+Phase 0–3 hängen nicht davon ab.
 
 ## Ziel
 
@@ -169,6 +170,22 @@ braucht eine Kalibrierung. Gehört in eine spätere Phase.
 **Tagesbudget:** z. B. `≤ 10 L/Tag` pH+-Zulauf, Zähler in NVS mit Datum (Muster wie `AUTOFEED_`).
 
 ## Phase 4: Kamera-Knoten (ESP32-S3-CAM, OV5640)
+
+**Board und Bring-up (Stand 2026-12-29)**
+
+| Punkt | Ergebnis |
+|---|---|
+| Chip | ESP32-S3 (QFN56) rev v0.2, mit `esptool.py flash_id` ausgelesen |
+| Flash / PSRAM | 16 MB (quad, 3,3 V) / 8 MB eingebettet (N16R8 bestätigt) |
+| USB | CH340 (`1a86:7523`), am Laptop `/dev/ttyUSB0`, Konsole auf UART0 |
+| Werksfirmware | nur eine LED-/USB-Demo von Espressif (`led_strip`), kein Kameratest |
+| Kamerasensor, Pinbelegung | **noch nicht geprüft.** In `camera_node/camera.yaml` steht die übliche S3-CAM-Belegung (wie ESP32-S3-EYE) |
+
+- [x] Bring-up-Firmware `camera_node/camera.yaml` (nur Livebild :8080 und Snapshot :8081) und Tasks `cam:*`
+- [ ] Flashen; im Bootlog Sensor (OV5640?) und PSRAM prüfen, damit ist auch die Pinbelegung bestätigt
+- [ ] Schärfe und Bildwinkel am Montageort prüfen (alle 3 Sensoren im Bild?)
+- [ ] LEDs auf dem Board finden (Power, Status, RGB) und dunkel bekommen
+- [ ] Prototyp ohne Marker, danach Entscheidung Option A oder B
 
 **Hardware und Montage**
 - Fester Halter, Blick auf alle 3 Sensoren (Weitwinkel-Linse prüfen). Linse gegen Beschlagen
@@ -434,7 +451,7 @@ Freier GPIO auf dem C6 nötig (`PINOUT.md` prüfen). Wenn das umgesetzt ist, wir
 | Phase 1 | `controller.cpp/.h` (Fill-Handler, Hilfsfunktion, Latch), `plantOS.yaml` (on_boot max duration, Reset-Button, Marge-Number), `FSMINFO.md` | gering, behebt Bugs |
 | Phase 2 | `controller.cpp` (`checkWaterLevelPlausibility`, Übergangs-Tracking), `CentralStatusLogger.*`, `FSMINFO.md` | gering |
 | Phase 3 | `controller.h/.cpp` (State 23 `PH_WATER_DOSING`, Dispatch, PSM-Recovery: Ventil zu), LED-Behavior, Switch + Numbers in YAML, `FSMINFO.md` | mittel, neue FSM-Pfade |
-| Phase 4a | S3-Firmware: Check pro Profil, Kalibrier-App, Profilspeicher, `scene_match`, verifizierter Profilwechsel, Fehlercodes `camera_node/` (`camera.yaml`, `components/`), `docs/camera-protocol.md`, Taskfile `cam:*`, AGENTS.md-Abschnitt | mittel, **startet nach Lieferung des S3** |
+| Phase 4a | S3-Firmware: Check pro Profil, Kalibrier-App, Profilspeicher, `scene_match`, verifizierter Profilwechsel, Fehlercodes `camera_node/` (`camera.yaml`, `components/`), `docs/camera-protocol.md`, Taskfile `cam:*`, AGENTS.md-Abschnitt | mittel, **begonnen 2026-12-29 (Bring-up)** |
 | Phase 4b | `plantos_hal` (Camera-Request im Worker, DI, Preset als `expect`), Controller-Gate, Alarme `CAMERA_PROFILE_MISMATCH` / `CAMERA_MOVED`, `isLightOn()`, Kamera-Text-Sensor | mittel, setzt Presets (`plan/03-presets.md`) voraus |
 | Phase 5 | `plantos_hal` (Overflow-Sensor), Controller-Interlock, Verdrahtung | gering |
 

@@ -192,9 +192,14 @@ Give every new entity a group.
 
 A second device in the same repo: ESP32-S3-CAM (N16R8, 16 MB flash, 8 MB PSRAM, CH340 USB), same ESPHome version.
 Address: 192.168.0.133 (DHCP reservation in the router) or `plantos-cam.local`.
-It drives no actuators and only delivers pictures; the HAL rules above are for the C6. Today `camera.yaml` is a
-**bring-up firmware** (stream :8080, snapshot :8081) (pin map verified on the board, OV5640); `/check`, profiles and the
-calibration page are still design, see `docs/plan-water-level-plausibility.md` phase 4. S3 components go into
+It drives no actuators; the HAL rules above are for the C6. `camera.yaml` serves the stream (:8080, one viewer), a
+snapshot (:8081) and the component `sensor_vision` on port 80: `/check?expect=<preset>`, `/status`, `/measure`.
+**`docs/camera-protocol.md` is the contract with the C6**: change it, `PROTO` and both sides in one commit. Pure logic
+is in `vision_math.*` / `check_logic.*` (host tests: `tests/test_camera_vision.cpp`), the device part in
+`sensor_vision.*` (HTTP task → worker task → answer; NVS and logging only in `loop()`). The calibration page and the
+C6 side are still missing, so every check answers `not_confirmed` (`docs/plan-water-level-plausibility.md` phase 4).
+Do not raise the drive strength of the camera clock pin and do not re-enable the `cam_hal` log (reasons in `camera.yaml`).
+S3 components go into
 `camera_node/components/`, never into `components/`. With both boards on USB pass `CAM_DEVICE=/dev/ttyUSBx` to
 `cam:*`, and check which port `task flash` / `task run` picks.
 

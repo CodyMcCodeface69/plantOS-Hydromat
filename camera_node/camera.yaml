@@ -1,6 +1,8 @@
-# PlantOS camera node (ESP32-S3-CAM), BRING-UP firmware for phase 4a of
-# docs/plan-water-level-plausibility.md. It serves pictures only: no /check, no profiles, no actuators.
+# PlantOS camera node (ESP32-S3-CAM), phase 4a of docs/plan-water-level-plausibility.md.
+# It checks on the picture whether the water level sensors are in place. It drives no actuators.
 #
+#   http://192.168.0.133/check?expect=haupt   the check (contract: docs/camera-protocol.md)
+#   http://192.168.0.133/status               profiles and counters
 #   http://192.168.0.133:8080  MJPEG stream   (also plantos-cam.local)
 #   http://192.168.0.133:8081  single JPEG
 #
@@ -31,6 +33,7 @@ esp32:
     type: esp-idf
     sdkconfig_options:
       CONFIG_CAMERA_TASK_STACK_SIZE: "4096"   # default 2048 overflowed, see on_boot
+      CONFIG_LWIP_MAX_SOCKETS: "16"           # three web servers, API, OTA, mDNS, SNTP
 
 # N16R8: 8 MB octal PSRAM. The camera frame buffers live there.
 psram:
@@ -50,6 +53,18 @@ wifi:
 
 ota:
   - platform: esphome
+
+# Date of a calibration and `ts` in /check
+time:
+  - platform: sntp
+
+external_components:
+  - source:
+      type: local
+      path: components
+    components: [sensor_vision]
+
+sensor_vision:
 
 # Only for `task cam:snoop` over the network; no client is expected.
 api:

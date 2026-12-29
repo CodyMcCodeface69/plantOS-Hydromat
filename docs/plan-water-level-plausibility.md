@@ -190,7 +190,13 @@ braucht eine Kalibrierung. Gehört in eine spätere Phase.
       (Log aus, Stack 4096). Gehört auch in die spätere Prüf-Firmware
 - [ ] Schärfe und Bildwinkel am Montageort prüfen (alle 3 Sensoren im Bild?)
 - [ ] LEDs auf dem Board finden (Power, Status, RGB) und dunkel bekommen
-- [ ] Prototyp ohne Marker, danach Entscheidung Option A oder B
+- [x] Entscheidung 2026-12-29: **Option A (ESPHome + eigene Komponente)**. Die Kamera bleibt auf JPEG, der S3 dekodiert
+      es für die Auswertung in halber Größe (320×240 Graustufen). Damit entfällt der Formatwechsel
+- [x] Protokoll `docs/camera-protocol.md`, Rechenlogik mit Host-Tests, Komponente `sensor_vision` mit `/check`,
+      `/status`, `/measure` und drei Profilen im NVS. Am Board getestet: ~0,5 s pro Check, auch neben dem Stream
+- [ ] Kalibrier-Seite (Boxen, Belichtung/Gain/Weißabgleich pro Profil, Licht, Bestätigen, verifizierter Profilwechsel).
+      Bis dahin ist jedes Profil `none`, und `/check` antwortet immer mit `not_confirmed`
+- [ ] Test ohne Marker am Tank; dabei die Grenzwerte in `check_logic.h` prüfen (bisher Schätzwerte)
 
 **Hardware und Montage**
 - Fester Halter, Blick auf alle 3 Sensoren (Weitwinkel-Linse prüfen). Linse gegen Beschlagen

@@ -44,6 +44,7 @@ downloaded. All build output goes to `tests/build/` (git-ignored).
 | `test_status_report.cpp` | `printStatusReport()` lines (captured through `host::log_sink`), missing values, level names, on-request and 60 s periodic report |
 | `test_ezo_ph_uart.cpp` | `ezo_ph_uart` against a fake EZO circuit on a fake UART (`stubs/esphome/components/uart/uart.h`): parser, command strings, periodic T -> R sequence and timing, errors / unplugged probe, calibration commands, and that `loop()` never blocks |
 | `test_robust_averager.cpp` | `sensor_filter/RobustAverager.h` |
+| `test_camera_vision.cpp` | Camera node (`camera_node/components/sensor_vision/`): blob measurement, threshold, scene match, sensor verdicts, error priority, `/check` JSON, on synthetic pictures |
 | `test_safety_gate.cpp` | `ActuatorSafetyGate`: debounce, max duration, watchdog, interlock, ramping, cycling |
 
 `// SUSPECT:` comments mark behavior that looks like a bug. The test asserts the current

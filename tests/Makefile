@@ -19,9 +19,14 @@ CXXFLAGS  += -fno-access-control
 CALENDAR_TABLES := $(BUILD)/generated/calendar_tables.h
 CALENDAR_PY     := $(REPO)/components/calendar_manager/phase_tables.py tools/gen_calendar_tables.py tools/calendar_yaml.py
 
+# Camera node (ESP32-S3): only its pure logic
+CAM_DIR  := $(REPO)/camera_node/components/sensor_vision
+CAM_SRCS := vision_math.cpp check_logic.cpp
+
 # Include order matters: stubs shadow the real ESPHome/ESP-IDF headers; $(BUILD)/inc maps
 # "esphome/components/<name>/..." onto the repo's components/ directory via a symlink.
-INCLUDES := -Istubs -Isupport -I$(BUILD)/inc -I$(BUILD)/generated -I$(REPO)/components/sensor_filter
+INCLUDES := -Istubs -Isupport -I$(BUILD)/inc -I$(BUILD)/generated -I$(REPO)/components/sensor_filter \
+            -I$(CAM_DIR)
 DEFINES  := -DPLANTOS_GOLDEN_DIR='"$(abspath golden)"'
 
 # Real firmware sources compiled unmodified for the host.
@@ -36,6 +41,7 @@ COMPONENT_SRCS := \
 TEST_SRCS := $(wildcard *.cpp) $(wildcard support/*.cpp) stubs/host_stubs.cpp
 
 OBJS := $(patsubst %.cpp,$(BUILD)/obj/components/%.o,$(COMPONENT_SRCS)) \
+        $(patsubst %.cpp,$(BUILD)/obj/camera/%.o,$(CAM_SRCS)) \
         $(patsubst %.cpp,$(BUILD)/obj/tests/%.o,$(TEST_SRCS))
 DEPS := $(OBJS:.o=.d)
 BIN  := $(BUILD)/plantos_tests
@@ -69,6 +75,11 @@ $(CALENDAR_TABLES): $(REPO)/plantOS.yaml $(CALENDAR_PY)
 $(BUILD)/obj/components/%.o: $(REPO)/components/%.cpp | $(BUILD)/inc/esphome/components
 	@mkdir -p $(dir $@)
 	@echo "  CXX components/$*.cpp"
+	@$(CXX) $(CXXFLAGS) $(INCLUDES) $(DEFINES) -MMD -MP -c $< -o $@
+
+$(BUILD)/obj/camera/%.o: $(CAM_DIR)/%.cpp
+	@mkdir -p $(dir $@)
+	@echo "  CXX camera_node/$*.cpp"
 	@$(CXX) $(CXXFLAGS) $(INCLUDES) $(DEFINES) -MMD -MP -c $< -o $@
 
 $(BUILD)/obj/tests/%.o: %.cpp | $(BUILD)/inc/esphome/components $(CALENDAR_TABLES)

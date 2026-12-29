@@ -181,10 +181,13 @@ braucht eine Kalibrierung. Gehört in eine spätere Phase.
 | Werksfirmware | nur eine LED-/USB-Demo von Espressif (`led_strip`), kein Kameratest |
 | Kamerasensor | OV5640 erkannt (PID 0x5640, SCCB 0x3c) |
 | Pinbelegung | übliche S3-CAM-Belegung (wie ESP32-S3-EYE), am Board bestätigt, siehe `camera_node/camera.yaml` |
-| Bild | 640×480 JPEG sauber, Stream ~4–5 Bilder/s, Snapshot 0,1–0,6 s; IP `192.168.0.133` (im Router reserviert), mDNS `plantos-cam.local` |
+| Bild | 640×480 JPEG sauber, Stream ~11 Bilder/s, Snapshot < 0,1 s; IP `192.168.0.133` (im Router reserviert), mDNS `plantos-cam.local` |
 
 - [x] Bring-up-Firmware `camera_node/camera.yaml` (nur Livebild :8080 und Snapshot :8081) und Tasks `cam:*`
 - [x] Geflasht 2026-12-29: Sensor, PSRAM, WLAN, Stream und Snapshot laufen
+- [x] WLAN-Störung durch den 20-MHz-Kameratakt behoben (Ping-Median 58 → 7 ms): Treiberstärke am XCLK-Pin auf
+      Minimum. Außerdem Reboot-Schleife behoben: `cam_hal`-Warnungen ließen den Stack von `cam_task` überlaufen
+      (Log aus, Stack 4096). Gehört auch in die spätere Prüf-Firmware
 - [ ] Schärfe und Bildwinkel am Montageort prüfen (alle 3 Sensoren im Bild?)
 - [ ] LEDs auf dem Board finden (Power, Status, RGB) und dunkel bekommen
 - [ ] Prototyp ohne Marker, danach Entscheidung Option A oder B

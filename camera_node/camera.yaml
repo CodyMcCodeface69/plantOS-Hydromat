@@ -11,6 +11,17 @@
 esphome:
   name: plantos-cam
   friendly_name: PlantOS Camera
+  on_boot:
+    # Before the camera starts: the driver logs broken frames from its own small task, and ESPHome's
+    # logger overflows that stack (reboot loop, seen 2026-12-29). So no driver log at all.
+    - priority: 1000
+      then:
+        - lambda: esp_log_level_set("cam_hal", ESP_LOG_NONE);
+    # After the camera has started: weakest drive on the camera clock pin. At the default strength the 20 MHz
+    # clock disturbs the board's own WiFi (measured: ping median 58 ms, weak drive 7 ms).
+    - priority: 500
+      then:
+        - lambda: gpio_set_drive_capability(GPIO_NUM_15, GPIO_DRIVE_CAP_0);
 
 esp32:
   board: esp32-s3-devkitc-1
@@ -18,6 +29,8 @@ esp32:
   flash_size: 16MB
   framework:
     type: esp-idf
+    sdkconfig_options:
+      CONFIG_CAMERA_TASK_STACK_SIZE: "4096"   # default 2048 overflowed, see on_boot
 
 # N16R8: 8 MB octal PSRAM. The camera frame buffers live there.
 psram:
@@ -49,7 +62,7 @@ esp32_camera:
   name: Camera
   external_clock:
     pin: GPIO15
-    frequency: 20MHz
+    frequency: 20MHz   # 16 MHz gave broken JPEGs
   i2c_pins:
     sda: GPIO4
     scl: GPIO5
@@ -59,7 +72,8 @@ esp32_camera:
   pixel_clock_pin: GPIO13
   resolution: 640X480
   jpeg_quality: 12
-  max_framerate: 5 fps
+  max_framerate: 25 fps
+  frame_buffer_count: 2   # 2 = capture nonstop and send the newest frame (less delay, more fps)
   idle_framerate: 0.1 fps
 
 esp32_camera_web_server:

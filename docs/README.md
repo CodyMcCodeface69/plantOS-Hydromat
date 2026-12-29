@@ -34,7 +34,7 @@ its keys match the publish block in `plantOS.yaml`.
 | File | Content | Trust |
 |---|---|---|
 | `MOTHERPLANT_CHAMBER_PLAN.md` | Design for a second, pH-only chamber with its own probe and controller | Design only. Check it against the preset work in `plan/03-presets.md` before building on it. |
-| `plan-water-level-plausibility.md` | Water level plausibility, overflow guard, pH+ via inflow, camera node (ESP32-S3) | Phase 1 (guarded fill) is in the code, see FSMINFO "Guarded Fill"; phase 4a (camera) is in progress in `camera_node/` (`/check` works, calibration page missing); the rest of phases 2-5 is design only |
+| `plan-water-level-plausibility.md` | Water level plausibility, overflow guard, pH+ via inflow, camera node (ESP32-S3) | Phase 1 (guarded fill) is in the code, see FSMINFO "Guarded Fill"; phase 4a (camera) is in progress in `camera_node/` (camera firmware with `/check` and calibration page done, not calibrated yet); the rest of phases 2-5 is design only |
 | `plan-ac-infinity-smart-drying.md` | Humidity-controlled drying with an AC Infinity fan through a Hetzner middleware | Design only, nothing of it exists in the code |
 
 ## archive/

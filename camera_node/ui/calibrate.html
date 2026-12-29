@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Hydromat camera</title>
+<link rel="icon" href="data:,">
+<style>
+:root{
+  --bg:#f3f5f1; --card:#fff; --ink:#1b2420; --muted:#5d6862; --line:#d9ded6; --soft:#eef1ec;
+  --accent:#2f7d5b; --accent-ink:#fff; --accent-soft:#e3f1ea; --warn:#8f5a0e; --warn-soft:#fbf1dc;
+  --danger:#bf3d36; --danger-soft:#fbe6e4; --r:16px;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#101412; --card:#191f1c; --ink:#e7ece8; --muted:#95a19b; --line:#2f3933; --soft:#212823;
+  --accent:#5fc497; --accent-ink:#0c1a13; --accent-soft:#1d3329; --warn:#e0a84a; --warn-soft:#33290f;
+  --danger:#f0736b; --danger-soft:#3a1c1a;
+}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+header{max-width:1080px;margin:0 auto;padding:14px 16px 0;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+h1{font-size:19px;margin:0 auto 0 0} header a{color:var(--accent)}
+main{max-width:1080px;margin:0 auto;padding:12px 16px 40px;display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+@media (min-width:900px){main{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);align-items:start}.wide{grid-column:1/-1}.live{position:sticky;top:12px}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;min-width:0}
+.col{display:grid;gap:14px;min-width:0}
+h2{font-size:15px;margin:0 0 8px} p{margin:0 0 10px} .hint{color:var(--muted);font-size:13.5px} p:last-child{margin-bottom:0}
+.profiles{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.prof{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:6px}
+.prof.active{border-color:var(--accent);background:var(--accent-soft)}
+.prof b{text-transform:capitalize}
+button{border:1px solid var(--line);background:var(--soft);border-radius:10px;padding:9px 13px;min-height:42px;cursor:pointer}
+button.main{background:var(--accent);color:var(--accent-ink);border-color:transparent;font-weight:600}
+button:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.msg{border-radius:12px;padding:10px 12px;background:var(--soft)}
+.msg.bad{background:var(--danger-soft);color:var(--danger)} .msg.warn{background:var(--warn-soft);color:var(--warn)}
+.msg.good{background:var(--accent-soft);color:var(--accent)}
+.view{position:relative;background:#000;border-radius:12px;overflow:hidden;aspect-ratio:4/3;touch-action:none}
+.view img{position:absolute;inset:0;width:100%;height:100%} .view svg{position:absolute;inset:0;width:100%;height:100%}
+.view.edit rect.box{cursor:move} .view.edit rect.grip{cursor:nwse-resize}
+rect.box{fill:transparent;stroke-width:2;vector-effect:non-scaling-stroke} rect.grip{stroke:#000;stroke-width:.5}
+rect.other{fill:none;stroke:#fff;stroke-dasharray:4 3;stroke-width:1.5;vector-effect:non-scaling-stroke;cursor:pointer;pointer-events:all}
+svg text{font:600 9px system-ui;paint-order:stroke;stroke:#000;stroke-width:2.5px;pointer-events:none}
+.f{display:grid;grid-template-columns:110px minmax(0,1fr) 56px;gap:8px;align-items:center;margin:8px 0}
+.f output{text-align:right;font-variant-numeric:tabular-nums} input[type=range]{width:100%;accent-color:var(--accent)}
+input[type=checkbox]{width:19px;height:19px;accent-color:var(--accent);margin:0}
+label.c{display:inline-flex;gap:7px;align-items:center;min-height:36px;margin-right:10px}
+select{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:8px;width:100%}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums} td,th{text-align:left;padding:4px 6px 4px 0;font-weight:400}
+th{color:var(--muted);font-size:13px} td.ok{color:var(--accent);font-weight:600} td.bad{color:var(--danger);font-weight:600}
+</style>
+</head>
+<body>
+<header><h1>Hydromat camera</h1><a href="http://192.168.0.201/app">Controller</a></header>
+<main>
+  <div class="wide msg" id="msg" role="status">Connecting…</div>
+  <section class="card wide">
+    <h2>Profiles</h2>
+    <div class="profiles" id="profiles"></div>
+  </section>
+  <section class="card live">
+    <div class="view" id="view"><img id="img" alt="Live camera picture"><svg id="svg" viewBox="0 0 320 240"></svg></div>
+    <p class="hint" id="viewHint" style="margin-top:8px">Live picture</p>
+  </section>
+  <div class="col" id="steps" hidden>
+    <section class="card">
+      <h2>1. Picture</h2>
+      <p class="hint">Grow light on, camera in its final place. Let the camera find the brightness, then fix it: the check needs fixed values.</p>
+      <div class="row"><button id="auto">Automatic</button><button id="freeze" class="main">Fix current values</button></div>
+      <div class="f"><label for="exposure">Exposure</label><input type="range" id="exposure" min="1" max="1200"><output id="exposureV"></output></div>
+      <div class="f"><label for="gain">Gain</label><input type="range" id="gain" min="0" max="63"><output id="gainV"></output></div>
+      <div class="f"><label for="wb">White balance</label><select id="wb"><option value="0">Automatic</option><option value="1">Sunny</option><option value="2">Cloudy</option><option value="3">Office</option><option value="4">Home</option></select><span></span></div>
+      <label class="c"><input type="checkbox" id="vflip">Flip vertically</label><label class="c"><input type="checkbox" id="hmirror">Mirror</label>
+    </section>
+    <section class="card">
+      <h2>2. Sensor boxes</h2>
+      <p class="hint">Each box holds one white sensor and some dark tank around it. Drag to move, drag the corner to resize. Dashed areas are other finds: tap one to put the selected box there.</p>
+      <div id="use"></div>
+      <div class="row"><button id="find" class="main">Find sensors</button></div>
+    </section>
+    <section class="card">
+      <h2>3. Light</h2>
+      <p class="hint">Put the light box on a spot that is only bright while the lamp is on. Measure both, in any order.</p>
+      <label class="c"><input type="checkbox" id="useLight">Watch the light</label>
+      <div class="row"><button id="lampOn">Lamp is on: measure</button><button id="lampOff">Lamp is off: measure</button></div>
+      <p class="hint" id="lightInfo" style="margin-top:8px"></p>
+    </section>
+    <section class="card">
+      <h2>4. Save, test, activate</h2>
+      <p class="hint">Save takes the reference picture. Then take a sensor off for a moment: its line must turn red. Activate checks 5 pictures and makes this profile the active one.</p>
+      <div class="row"><button id="save" class="main">Save</button><button id="activate" class="main">Activate</button><button id="cancel">Cancel</button></div>
+      <div id="test" style="margin-top:10px"></div>
+    </section>
+  </div>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), W=320, H=240;
+const SENSORS=['high','low','empty'], COLORS={high:'#ff8f6b',low:'#6bc7ff',empty:'#ffd84d',light:'#d59bff'};
+const ERR={
+  camera_error:'The camera delivered no picture. Try again.',
+  no_session:'The calibration has ended (15 minutes without input, or a restart). Choose a profile again.',
+  bad_request:'The camera did not understand the request. Reload the page.',
+  auto_exposure:'Exposure and gain are still automatic. Fix the values in step 1 first.',
+  settings:'The settings are not usable. Fix the values in step 1 again.',
+  picture:'The picture is too dark or too bright. Adjust step 1.',
+  box_high:'HIGH: no clear white sensor on dark ground in the box. Show the whole sensor with some dark tank around it.',
+  box_low:'LOW: no clear white sensor on dark ground in the box. Show the whole sensor with some dark tank around it.',
+  box_empty:'EMPTY: no clear white sensor on dark ground in the box. Show the whole sensor with some dark tank around it.',
+  order:'The boxes are in the wrong order. HIGH must be above LOW, LOW above EMPTY.',
+  light_box:'The light box is outside the picture.',
+  light_not_measured:'The light box has not been measured with the lamp on. Do step 3 after placing the box and changing settings.',
+  light_contrast:'The light box hardly changes between lamp on and off. Choose another spot.',
+  scene:'Too little to see beside the boxes. The camera could not notice that it was moved.',
+  not_calibrated:'This profile has not been saved yet.',
+  profile_switching:'A profile change is running.',profile_mismatch:'Wrong profile.',not_confirmed:'Not confirmed.',
+  img_bad:'The picture is too dark, blurred, or something dazzles a sensor box.',
+  scene_mismatch:'The picture does not match the saved one. The camera hangs differently, or the settings changed.'
+};
+let state=null, boxes={}, others=[], sel='high', used={}, target=null, busy=false, trying=false, lastTry=null, dirty=false, settingsTimer=0;
+
+function say(text,kind=''){const m=$('msg');m.textContent=text;m.className='wide msg '+kind;}
+async function post(action,args={}){
+  let r;
+  try{r=await fetch('/api/'+action+'?'+new URLSearchParams(args),{method:'POST',headers:{'X-PlantOS':'1'},signal:AbortSignal.timeout(15000)});}
+  catch(e){return {ok:false,error:'camera_error'};}
+  try{return await r.json();}catch(e){return {ok:false,error:'camera_error'};}
+}
+// One action at a time; the buttons wait
+async function run(text,fn){
+  if(busy)return; busy=true; lock(); say(text);
+  try{await fn();}finally{busy=false;lock();}
+  await refresh();
+}
+function fail(r){say(ERR[r.error]||'Error: '+r.error,'bad');}
+function lock(){for(const b of document.querySelectorAll('button'))b.disabled=busy;if(!busy)controls();}
+function controls(){
+  if(!state||!state.session)return;
+  const c=state.session.cam, saved=state.profiles[target].calib!=='none'&&!dirty;
+  $('activate').disabled=busy||!saved;
+  $('exposure').disabled=!!c.auto_exposure; $('gain').disabled=!!c.auto_gain;
+  $('lampOn').disabled=$('lampOff').disabled=busy||!used.light;
+}
+const day=t=>t?new Date(t*1000).toLocaleString([], {dateStyle:'medium',timeStyle:'short'}):'unknown time';
+
+async function refresh(){
+  let s;
+  try{s=await (await fetch('/api/state',{cache:'no-store',signal:AbortSignal.timeout(12000)})).json();}
+  catch(e){if(!busy)say('No connection to the camera.','bad');return;}
+  const first=!state, before=state&&state.session?state.session.target:null;
+  state=s;
+  const now=s.session?s.session.target:null;
+  if(now&&now!==target)openSession(now);
+  if(!now&&before&&target)closeSession(true);
+  render(); if(first||$('msg').textContent==='No connection to the camera.')status();
+}
+function status(){
+  const p=state.profiles[state.active];
+  if(state.session)say('Calibrating '+target+'. The camera releases no fills until this is finished or cancelled.','warn');
+  else if(state.expect&&state.expect!==state.active)say('The controller runs '+state.expect+', the camera watches '+state.active+'. Set both to the same.','bad');
+  else if(p.moved)say('The camera was moved. Switch to '+state.active+' again: check it, or calibrate anew.','bad');
+  else if(p.calib!=='confirmed')say('Profile '+state.active+' is not calibrated yet, so the camera releases no fills.','warn');
+  else say('Watching '+state.active+', confirmed '+day(p.confirmed_at)+'.','good');
+}
+function render(){
+  $('profiles').replaceChildren(...Object.entries(state.profiles).map(([name,p])=>{
+    const d=document.createElement('div'); d.className='prof'+(name===state.active?' active':'');
+    const t=document.createElement('div'),b=document.createElement('b'); b.textContent=name; t.append(b,name===state.active?' · active':'');
+    const i=document.createElement('div'); i.className='hint';
+    i.textContent=p.calib==='none'?'Not calibrated':p.moved?'Camera was moved':p.calib==='calibrated'?'Saved, not activated yet':'Confirmed '+day(p.confirmed_at);
+    const k=document.createElement('button'); k.textContent=name===target?'Open':p.calib==='none'?'Calibrate':name===state.active?'Check or recalibrate':'Switch or recalibrate';
+    k.disabled=busy||name===target; k.onclick=()=>begin(name);
+    d.append(t,i,k); return d;}));
+  $('steps').hidden=!target; $('view').classList.toggle('edit',!!target);
+  if(state.session){
+    const s=state.session,c=s.cam;
+    if(!settingsTimer){
+      const e=c.auto_exposure?s.live_exposure:c.exposure, g=c.auto_gain?s.live_gain:c.gain;
+      if(document.activeElement!==$('exposure')||c.auto_exposure){$('exposure').max=Math.max(1200,e);$('exposure').value=e;}
+      if(document.activeElement!==$('gain')||c.auto_gain)$('gain').value=g;
+      $('exposureV').textContent=c.auto_exposure?'auto '+e:e; $('gainV').textContent=c.auto_gain?'auto '+g:g;
+      $('wb').value=c.wb; $('vflip').checked=!!c.vflip; $('hmirror').checked=!!c.hmirror;
+    }
+    const v=x=>x<0?'not measured':Math.round(x);
+    $('lightInfo').textContent='Lamp on: '+v(s.light_on)+' · lamp off: '+v(s.light_off)+(s.light_on>=0&&s.light_off<0?' (without it a cautious limit is used)':'');
+  }
+  controls(); draw();
+}
+function openSession(name){
+  target=name; lastTry=null; others=[]; dirty=false; boxes={}; used={};
+  const p=state.profiles[name];
+  SENSORS.forEach((k,i)=>{used[k]=!!(p.mask&(1<<i)); boxes[k]=p.boxes[k]||[130,20+i*75,60,50];});
+  used.light=p.calib==='none'||!!p.boxes.light; boxes.light=p.boxes.light||[270,8,36,28];
+  sel=used.high?'high':'light';
+  $('use').replaceChildren(...SENSORS.map(k=>{const l=document.createElement('label');l.className='c';
+    const c=document.createElement('input');c.type='checkbox';c.checked=used[k];c.onchange=()=>{used[k]=c.checked;changed();};
+    l.append(c,k.toUpperCase());return l;}));
+  $('useLight').checked=used.light;
+}
+function closeSession(lost){target=null;lastTry=null;others=[];$('test').replaceChildren();if(lost)fail({error:'no_session'});}
+function changed(){dirty=true;lastTry=null;showTest();controls();draw();}
+
+async function begin(name){
+  await run('Opening '+name+'…',async()=>{const r=await post('begin',{profile:name});if(!r.ok)return fail(r);
+    target=null; await refresh(); status();
+    if(state.profiles[name].calib!=='none')say('Saved calibration loaded. If the camera hangs as before, just press Activate. Otherwise calibrate again.','warn');});
+}
+const args=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,Array.isArray(v)?v.join(','):v]));
+async function settings(o,text){clearTimeout(settingsTimer);settingsTimer=0;await run(text||'Changing the picture…',async()=>{const r=await post('settings',o);if(!r.ok)return fail(r);
+  changed();say('Picture changed. Measure the light again if you had done that before.','warn');});}
+
+$('auto').onclick=()=>settings({auto_exposure:1,auto_gain:1});
+$('freeze').onclick=()=>{const s=state.session;if(!s)return;
+  if(s.live_exposure<0||s.live_gain<0)return say('The camera has not reported its values yet. Try again in a second.','warn');
+  settings({auto_exposure:0,auto_gain:0,exposure:s.live_exposure,gain:s.live_gain,wb:s.cam.wb||1},'Fixing the values…');};
+for(const k of ['exposure','gain'])$(k).oninput=()=>{$(k+'V').textContent=$(k).value;clearTimeout(settingsTimer);
+  const send=()=>{if(busy){settingsTimer=setTimeout(send,300);return;}settings({[k]:$(k).value});};settingsTimer=setTimeout(send,400);};
+$('wb').onchange=()=>settings({wb:$('wb').value});
+$('vflip').onchange=()=>settings({vflip:+$('vflip').checked});
+$('hmirror').onchange=()=>settings({hmirror:+$('hmirror').checked});
+$('useLight').onchange=()=>{used.light=$('useLight').checked;if(used.light)sel='light';changed();};
+$('find').onclick=()=>run('Looking for sensors…',async()=>{
+  const names=SENSORS.filter(k=>used[k]); const r=await post('find',{count:names.length}); if(!r.ok)return fail(r);
+  others=[];let n=0;
+  for(const c of r.candidates){if(c.sensor>=0&&names[c.sensor]){boxes[names[c.sensor]]=c.roi;n++;}else others.push(c.roi);}
+  changed();
+  if(n)say('Found '+n+' sensors. Check the names and the boxes.','good');
+  else say(r.candidates.length?'Not all sensors found. Tap a dashed area to use it for the selected box, or place the boxes by hand.':'No sensors found. Place the boxes by hand.','warn');});
+const lamp=on=>run('Measuring…',async()=>{const r=await post('light',args({lamp:on?'on':'off',roi:boxes.light}));if(!r.ok)return fail(r);
+  say('Lamp '+(on?'on':'off')+': '+Math.round(r.value)+'.','good');});
+$('lampOn').onclick=()=>lamp(true); $('lampOff').onclick=()=>lamp(false);
+$('save').onclick=()=>run('Saving…',async()=>{const o={};for(const k of [...SENSORS,'light'])if(used[k])o[k]=boxes[k];
+  const r=await post('save',args(o));if(!r.ok)return fail(r);dirty=false;lastTry=null;others=[];
+  say('Saved. Test it, then press Activate.','good');});
+$('activate').onclick=()=>run('Checking 5 pictures…',async()=>{const r=await post('activate');if(!r.ok)return fail(r);
+  if(r.activated){const n=target;closeSession(false);await refresh();say(n+' is active and confirmed.','good');}
+  else{lastTry=r;showTest();say('Not activated. '+(r.error?ERR[r.error]||r.error:'A sensor is not where it was.')+' The old profile stays.','bad');}});
+$('cancel').onclick=()=>run('Cancelling…',async()=>{await post('cancel');closeSession(false);await refresh();status();});
+
+function showTest(){
+  const t=$('test'); if(!lastTry){t.replaceChildren();return;}
+  const r=lastTry, rows=Object.entries(r.sensors).map(([k,s])=>[k.toUpperCase(),r.error?'no statement':s.state,Math.round(s.area*100)+' %',s.dx.toFixed(0)+' / '+s.dy.toFixed(0),!r.error&&s.state==='ok']);
+  const tb=document.createElement('table'),row=(cells,tag,ok)=>{const tr=document.createElement('tr');cells.forEach((c,i)=>{const d=document.createElement(tag);d.textContent=c;if(i===1&&ok!==undefined)d.className=ok?'ok':'bad';tr.append(d);});return tr;};
+  tb.append(row(['Live test','','Size','Shift'],'th'),...rows.map(x=>row(x.slice(0,4),'td',x[4])),
+    row(['Scene',r.scene<0?'not compared':Math.round(r.scene*100)+' %','',''],'td',r.error!=='scene_mismatch'&&r.scene>=0));
+  if(used.light)tb.append(row(['Light',r.light===null?'unknown':r.light?'on':'off','',''],'td'));
+  const p=document.createElement('p');p.className='hint';p.textContent=r.error?ERR[r.error]||r.error:'';
+  t.replaceChildren(tb,p);
+}
+
+// ---- picture and boxes ----
+const NS='http://www.w3.org/2000/svg';
+function el(n,a,p){const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);p.append(e);return e;}
+function draw(){
+  const s=$('svg'); if(drag)return; s.replaceChildren();
+  let show=boxes, names=[...SENSORS,'light'].filter(k=>used[k]);
+  if(!target){show=state?state.profiles[state.active].boxes:{};names=Object.keys(show);}
+  else others.forEach(r=>{const e=el('rect',{class:'other',x:r[0],y:r[1],width:r[2],height:r[3]},s);e.onclick=()=>{if(busy)return;boxes[sel]=r;others=others.filter(o=>o!==r);changed();};});
+  for(const k of names){const r=show[k],c=COLORS[k];
+    const b=el('rect',{class:'box',x:r[0],y:r[1],width:r[2],height:r[3],stroke:c},s);
+    const bad=lastTry&&!lastTry.error&&lastTry.sensors[k]&&lastTry.sensors[k].state!=='ok'; if(bad)b.setAttribute('stroke-dasharray','3 2');
+    if(k===sel&&target)b.setAttribute('stroke-width','3.5');
+    el('text',{x:r[0]+1,y:r[1]>11?r[1]-3:r[1]+r[3]+9,fill:c},s).textContent=k.toUpperCase()+(bad?' '+lastTry.sensors[k].state:'');
+    if(target){b.dataset.k=k;const g=el('rect',{class:'grip',x:r[0]+r[2]-5,y:r[1]+r[3]-5,width:10,height:10,fill:c},s);g.dataset.k=k;g.dataset.g=1;}
+  }
+}
+let drag=null;
+const at=e=>{const b=$('svg').getBoundingClientRect();return [(e.clientX-b.left)*W/b.width,(e.clientY-b.top)*H/b.height];};
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,Math.round(v)));
+$('svg').onpointerdown=e=>{const k=e.target.dataset&&e.target.dataset.k;if(!k||!target||busy)return;sel=k;
+  drag={k,g:!!e.target.dataset.g,p:at(e),r:[...boxes[k]],moved:false};$('svg').setPointerCapture(e.pointerId);e.preventDefault();};
+$('svg').onpointermove=e=>{if(!drag)return;const p=at(e),dx=p[0]-drag.p[0],dy=p[1]-drag.p[1],r=drag.r;
+  if(Math.abs(dx)+Math.abs(dy)>1)drag.moved=true;
+  boxes[drag.k]=drag.g?[r[0],r[1],clamp(r[2]+dx,8,W-r[0]),clamp(r[3]+dy,8,H-r[1])]:[clamp(r[0]+dx,0,W-r[2]),clamp(r[1]+dy,0,H-r[3]),r[2],r[3]];
+  const d=drag;drag=null;draw();drag=d;};
+$('svg').onpointerup=$('svg').onpointercancel=()=>{if(!drag)return;const m=drag.moved;drag=null;if(m)changed();else draw();};
+
+// Single pictures instead of the stream: that one serves only one viewer
+let shot=0;
+function next(ms){clearTimeout(shot);shot=setTimeout(()=>{if(document.hidden)return next(1000);$('img').src='http://'+location.hostname+':8081/?'+Date.now();shot=setTimeout(()=>next(0),6000);},ms);}
+$('img').onload=()=>next(350); $('img').onerror=()=>next(2000);
+
+setInterval(()=>{if(!busy&&!document.hidden)refresh();},2500);
+setInterval(async()=>{
+  if(busy||trying||document.hidden||!target||dirty||!state||state.profiles[target].calib==='none')return;
+  trying=true;const t=target;
+  try{const r=await post('try');if(!busy&&target===t&&!dirty&&r.ok){lastTry=r;showTest();draw();}}finally{trying=false;}
+},2000);
+refresh(); next(0);
+</script>
+</body>
+</html>

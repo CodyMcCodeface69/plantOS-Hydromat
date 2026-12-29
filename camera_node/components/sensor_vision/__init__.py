@@ -3,7 +3,11 @@
 Serves GET /check, /status and /measure on port 80 (contract: docs/camera-protocol.md).
 Pure logic in vision_math.* and check_logic.* (host-tested); sensor_vision.* is the device part.
 Touches no actuator.
+The calibration page (camera_node/ui/calibrate.html) is served at /, gzipped into flash.
 """
+import gzip
+from pathlib import Path
+
 import esphome.codegen as cg
 import esphome.config_validation as cv
 from esphome.components import esp32_camera, time as time_, web_server_base
@@ -34,3 +38,9 @@ async def to_code(config):
     clock = await cg.get_variable(config[CONF_TIME_ID])
     var = cg.new_Pvariable(config[CONF_ID], base, camera, clock)
     await cg.register_component(var, config)
+
+    page = Path(__file__).parents[2] / "ui" / "calibrate.html"
+    data = gzip.compress(page.read_bytes(), compresslevel=9, mtime=0)
+    arr = ", ".join(str(b) for b in data)
+    cg.add_global(cg.RawExpression(f"const uint8_t CALIBRATE_PAGE_GZ[{len(data)}] PROGMEM = {{{arr}}}"))
+    cg.add(var.set_page(cg.RawExpression("CALIBRATE_PAGE_GZ"), len(data)))

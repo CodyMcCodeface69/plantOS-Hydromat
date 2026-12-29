@@ -196,8 +196,9 @@ It drives no actuators; the HAL rules above are for the C6. `camera.yaml` serves
 snapshot (:8081) and the component `sensor_vision` on port 80: `/check?expect=<preset>`, `/status`, `/measure`.
 **`docs/camera-protocol.md` is the contract with the C6**: change it, `PROTO` and both sides in one commit. Pure logic
 is in `vision_math.*` / `check_logic.*` (host tests: `tests/test_camera_vision.cpp`), the device part in
-`sensor_vision.*` (HTTP task → worker task → answer; NVS and logging only in `loop()`). The calibration page and the
-C6 side are still missing, so every check answers `not_confirmed` (`docs/plan-water-level-plausibility.md` phase 4).
+`sensor_vision.*` (HTTP task → worker task → answer; NVS, logging and sensor settings only in `loop()`) and
+`calibration_api.cpp`. The calibration page `camera_node/ui/calibrate.html` is served at `/`; until a profile is
+calibrated and activated there, every check answers `not_confirmed`.
 Do not raise the drive strength of the camera clock pin and do not re-enable the `cam_hal` log (reasons in `camera.yaml`).
 S3 components go into
 `camera_node/components/`, never into `components/`. With both boards on USB pass `CAM_DEVICE=/dev/ttyUSBx` to

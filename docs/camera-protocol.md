@@ -8,7 +8,7 @@ Background: `plan-water-level-plausibility.md`, phase 4. The C6 side does not ex
 ## `GET http://192.168.0.133/check?expect=<preset>`
 
 `expect` is the active preset of the C6: `anzucht`, `mutter` or `haupt`. The camera takes a **new** picture for every
-request (never an older one) and answers with HTTP 200. Use a timeout of at least 8 s on the client.
+request (never an older one) and answers with HTTP 200. Use a timeout of at least 10 s on the client.
 A missing or unknown `expect` gives HTTP 400 with `{"proto":1,"error":"bad_request"}`.
 
 ```json
@@ -42,7 +42,7 @@ timeout, a parse error, a missing field and `null` all mean "no statement", so n
 |---|---|---|
 | `profile_switching` | A profile change is running on the camera | no release, no alarm |
 | `profile_mismatch` | `profile` ≠ `expect` | no release, alarm `CAMERA_PROFILE_MISMATCH` |
-| `scene_mismatch` | The camera was found moved and nobody has recalibrated since | no release, alarm `CAMERA_MOVED` |
+| `scene_mismatch` | The camera was found moved, and the profile has not been activated again since | no release, alarm `CAMERA_MOVED` |
 | `not_confirmed` | The profile is not calibrated and confirmed | no release |
 | `camera_error` | No picture from the sensor | no release |
 | `img_bad` | Too dark, blown out, blurred, or glare on a sensor box | no release; darkness while the lamp is off is normal |
@@ -56,7 +56,23 @@ Differences to the first sketch in the plan: `confidence` was dropped (nothing w
 | URL | Content |
 |---|---|
 | `/status` | Active profile, state of all profiles, uptime, counters. Takes no picture |
+| `/` | Calibration page |
 | `/measure?roi=x,y,w,h[&thr=0..255]` | Measures one box (pixels of the 320×240 analysis picture). For tests and the calibration page. Without `thr` the threshold is chosen automatically |
 | `:8080` / `:8081` | MJPEG stream (one viewer) / single JPEG |
 
-Nothing can be changed over HTTP yet; that comes with the calibration page.
+## Calibration page and its API
+
+`camera_node/ui/calibrate.html`, served at `/`. It is no part of the C6 contract and may change at any time.
+`GET /api/state`; `POST /api/<action>?args` with the header `X-PlantOS: 1` (a foreign web page cannot send it), code in
+`calibration_api.cpp`. Answers are `{"ok":true,...}` or `{"ok":false,"error":"<word>"}`.
+
+| Action | Effect |
+|---|---|
+| `begin?profile=` | Opens a session for a profile and loads its picture settings. Until its end `/check` answers `profile_switching`. A session ends after 15 min without input and with a reboot; the old profile then stays active |
+| `settings?exposure= gain= wb= auto_exposure= auto_gain= vflip= hmirror=` | Changes the picture, drops the light samples |
+| `find?count=` | Looks for white rectangles on dark ground, proposes HIGH / LOW / EMPTY from top to bottom |
+| `light?lamp=on\|off&roi=` | Measures the light box |
+| `save?high= low= empty= light=` | Takes the reference picture and stores the profile as `calibrated`. Refuses automatic exposure, boxes without a clear sensor, a wrong order and pictures with too little to recognise the scene |
+| `try` | One check of the profile being edited, changes nothing |
+| `activate` | 5 good pictures in a row (scene and every sensor) make the profile `confirmed` and active. Also the way to switch to a profile that was calibrated earlier. Otherwise nothing changes |
+| `cancel` | Ends the session |

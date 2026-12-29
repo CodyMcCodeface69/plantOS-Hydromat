@@ -194,8 +194,9 @@ braucht eine Kalibrierung. Gehört in eine spätere Phase.
       es für die Auswertung in halber Größe (320×240 Graustufen). Damit entfällt der Formatwechsel
 - [x] Protokoll `docs/camera-protocol.md`, Rechenlogik mit Host-Tests, Komponente `sensor_vision` mit `/check`,
       `/status`, `/measure` und drei Profilen im NVS. Am Board getestet: ~0,5 s pro Check, auch neben dem Stream
-- [ ] Kalibrier-Seite (Boxen, Belichtung/Gain/Weißabgleich pro Profil, Licht, Bestätigen, verifizierter Profilwechsel).
-      Bis dahin ist jedes Profil `none`, und `/check` antwortet immer mit `not_confirmed`
+- [x] Kalibrier-Seite `http://192.168.0.133/` (Boxen, automatische Suche, Belichtung/Gain/Weißabgleich pro Profil, Licht,
+      Live-Test, Aktivieren mit 5 Bildern in Folge; ein Profilwechsel läuft über dieselbe Prüfung). Am Board getestet,
+      aber noch ohne echte Sensoren. Bis zur Kalibrierung antwortet `/check` mit `not_confirmed`
 - [ ] Test ohne Marker am Tank; dabei die Grenzwerte in `check_logic.h` prüfen (bisher Schätzwerte)
 
 **Hardware und Montage**

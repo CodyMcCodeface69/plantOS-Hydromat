@@ -1,9 +1,46 @@
 # Plan: Plausibilitätsprüfung Wasserstandssensoren + pH+ über Zulauf
 
-Stand: 2026-12-24. Geschrieben gegen `99a181e`, Phase 1 umgesetzt auf dem Overhaul-Stand (`d4d0358`+).
+Stand: 2026-12-29. Geschrieben gegen `99a181e`, Phase 1 umgesetzt auf dem Overhaul-Stand (`d4d0358`+).
 Die Abschnitte „Ist-Zustand“ und „Lücken“ beschreiben den Code **vor** Phase 1. Der
-ESP32-S3-CAM ist seit 2026-12-29 da, Phase 4a hat begonnen (Stand siehe „Board und Bring-up“ in Phase 4).
-Phase 0–3 hängen nicht davon ab.
+ESP32-S3-CAM ist seit 2026-12-29 da. Kamera-Firmware (4a) läuft auf dem Board, die C6-Seite (4b, Teil) ist im
+Code, aber nicht geflasht. Phase 0–3 hängen nicht davon ab.
+
+## Nächste Schritte (hier weitermachen)
+
+Reihenfolge einhalten: „Camera Check“ erst einschalten, wenn die Kamera kalibriert ist.
+
+**A. Kamera am Tank**
+- [ ] Montieren, alle 3 Sensoren und möglichst eine Fläche für die Licht-Box im Bild. Livebild: `http://192.168.0.133:8080`.
+      Schärfe und Bildwinkel prüfen
+- [ ] LEDs auf dem Board abdecken oder abschalten (Dunkelphase)
+- [ ] Growlight an, mindestens 5 min warten, dann auf `http://192.168.0.133/` das Profil des aktiven Presets kalibrieren:
+      Belichtung, Gain und Weißabgleich fest einstellen, Sensoren suchen, Licht-Box mit Lampe **an** und **aus** messen,
+      speichern, testen, aktivieren
+- [ ] Probe: `http://192.168.0.133/check?expect=haupt` liefert `error:null` und dreimal `true`
+- [ ] Je einen Sensor abnehmen und verschieben: `false`? Kamera leicht drehen: `scene_mismatch`? Wenn nicht, die
+      Grenzwerte in `camera_node/components/sensor_vision/check_logic.h` anpassen (bisher Schätzwerte)
+
+**B. C6 flashen** (geht auch vor A, der Schalter ist ab Werk aus)
+- [ ] Flash freigeben. Ruhiger Moment: IDLE, keine Füllung oder pH-Korrektur. Vorher Git-Stand der laufenden Firmware
+      notieren (`elf-archive/INDEX.txt`), das ist das Rollback-Ziel. `task run OTA=true`
+- [ ] Prüfen nach `plan/TEST_ON_DEVICE.md`, Abschnitt „Camera check“. Mit Schalter aus zeigt „Camera“ `Off`
+
+**C. Einschalten** (braucht A und B)
+- [ ] „Camera Check“ an. „Camera“ zeigt `haupt: ok, …`
+- [ ] Abfalltest: HIGH abnehmen, „Camera Check Now“. Nach etwa 1 min kommen Alarm und Füllsperre. Sensor zurück,
+      „Water Level Fault Reset“
+- [ ] Einige Tage laufen lassen, dann Fehlalarme und Neustarts beider Geräte ansehen (`tools/plantos-logs.py -s 3d -t alert`)
+
+**D. Messen und entscheiden** (Eigentümer, unabhängig von A–C)
+- [ ] Freibord über HIGH, Nachtverbrauch, 2–3 geloggte Fills, pH-Wirkung von Leitungswasser (Details: Phase 0)
+- [ ] Hat Anzucht Wasserstandssensoren? (Offene Frage 7)
+
+**E. Danach im Code**
+- [ ] Licht-an-Fenster für automatische Fills (`isLightOn()`): braucht C (kalibriertes `light_on`) und den Nachtverbrauch aus D.
+      Dabei klären: Der Check läuft alle 30 min, der Plan verlangt ein Ergebnis jünger als 10 min
+- [ ] Rest von Phase 2 (Plausibilität über Reihenfolge und Zeit): braucht die geloggten Fills aus D
+- [ ] Phase 3 (pH+ über Zulauf) mit Kamera-Freigabe pro Portion: braucht C, Freibord und pH-Wirkung aus D
+- [ ] Phase 5 (Overflow-Sensor): braucht einen freien GPIO (Offene Frage 5)
 
 ## Ziel
 
@@ -470,8 +507,8 @@ Freier GPIO auf dem C6 nötig (`PINOUT.md` prüfen). Wenn das umgesetzt ist, wir
 | Phase 1 | `controller.cpp/.h` (Fill-Handler, Hilfsfunktion, Latch), `plantOS.yaml` (on_boot max duration, Reset-Button, Marge-Number), `FSMINFO.md` | gering, behebt Bugs |
 | Phase 2 | `controller.cpp` (`checkWaterLevelPlausibility`, Übergangs-Tracking), `CentralStatusLogger.*`, `FSMINFO.md` | gering |
 | Phase 3 | `controller.h/.cpp` (State 23 `PH_WATER_DOSING`, Dispatch, PSM-Recovery: Ventil zu), LED-Behavior, Switch + Numbers in YAML, `FSMINFO.md` | mittel, neue FSM-Pfade |
-| Phase 4a | S3-Firmware: Check pro Profil, Kalibrier-App, Profilspeicher, `scene_match`, verifizierter Profilwechsel, Fehlercodes `camera_node/` (`camera.yaml`, `components/`), `docs/camera-protocol.md`, Taskfile `cam:*`, AGENTS.md-Abschnitt | mittel, **begonnen 2026-12-29 (Bring-up)** |
-| Phase 4b | `plantos_hal` (Camera-Request im Worker, DI, Preset als `expect`), Controller-Gate, Alarme `CAMERA_PROFILE_MISMATCH` / `CAMERA_MOVED`, `isLightOn()`, Kamera-Text-Sensor | mittel, setzt Presets (`plan/03-presets.md`) voraus |
+| Phase 4a | S3-Firmware: Check pro Profil, Kalibrier-App, Profilspeicher, `scene_match`, verifizierter Profilwechsel, Fehlercodes `camera_node/` (`camera.yaml`, `components/`), `docs/camera-protocol.md`, Taskfile `cam:*`, AGENTS.md-Abschnitt | mittel, **Firmware fertig 2026-12-29**, Kalibrierung offen |
+| Phase 4b | `plantos_hal` (Camera-Request im Worker, DI, Preset als `expect`), Controller-Gate, Alarme `CAMERA_PROFILE_MISMATCH` / `CAMERA_MOVED`, `isLightOn()`, Kamera-Text-Sensor | mittel, **Abfrage und Alarme im Code 2026-12-29**, nicht geflasht; Gate und `isLightOn()` offen |
 | Phase 5 | `plantos_hal` (Overflow-Sensor), Controller-Interlock, Verdrahtung | gering |
 
 Übergang bis zur Kamera: `isLightOn()` kann schon in Phase 1 kommen. Bei `shelly_valid` nutzt es dann
@@ -485,8 +522,7 @@ Phase 1 und 2 lohnen sich **sofort**, unabhängig von pH+ und Kamera: Das Auto-F
 1. Freibord über HIGH?
 2. Ist der Tank durchscheinend, oder ist ein Schauglas möglich (Kamera liest Pegel)?
 3. Teilwechsel für pH+ bei vollem Tank gewünscht (braucht Abpump-Kalibrierung)?
-4. Kamera-Firmware: ESPHome mit eigener Seite (A, Vorschlag, passt zur Repo-Entscheidung) oder
-   ESP-IDF (B)? Endgültig nach dem ersten Prototyp auf dem gelieferten Board.
+4. ~~Kamera-Firmware: ESPHome (A) oder ESP-IDF (B)?~~ A, entschieden 2026-12-29.
 5. Gibt es einen freien GPIO für einen Overflow-Sensor (Phase 5)?
 6. ~~Presets: Stand der Umsetzung?~~ Umgesetzt im Overhaul (Nov 2026).
 7. Hat `anzucht` Wasserstandssensoren? Davon hängt ab, ob das Kamera-Profil Sensor-ROIs braucht.
